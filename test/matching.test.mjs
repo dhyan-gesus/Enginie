@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { before, test } from 'node:test';
-import { judgeQuote, shopCost } from '../public/js/cost.js';
+import { judgeQuote, localizePrices, money, setRegion, shopCost } from '../public/js/cost.js';
 import { ENGINES } from '../public/js/data/engines.js';
 import { AREAS, faultById, FAULTS } from '../public/js/data/faults.js';
 import { CONTEXTS, FOLLOWS, LOCATIONS, SOUND_WORDS } from '../public/js/data/symptoms.js';
@@ -228,6 +228,7 @@ test('choosing a petrol engine rules out diesel-only faults', () => {
 /* ---------- Costs ---------- */
 
 test('costs are sensible, and the quote checker flags outliers', () => {
+  setRegion('us', { remember: false });
   const pads = shopCost(faultById('worn-brake-pads'));
   assert.ok(pads.low >= 100 && pads.high <= 500, `pads: ${pads.low} to ${pads.high}`);
   assert.ok(shopCost(faultById('rod-knock')).high > 5000);
@@ -235,4 +236,20 @@ test('costs are sensible, and the quote checker flags outliers', () => {
   assert.equal(judgeQuote(faultById('worn-brake-pads'), 250).verdict, 'typical');
   assert.equal(judgeQuote(faultById('worn-brake-pads'), 1200).verdict, 'high');
   assert.equal(judgeQuote(faultById('worn-brake-pads'), 40).verdict, 'low');
+});
+
+test('prices for India are in rupees, at Indian rates', () => {
+  setRegion('in', { remember: false });
+  try {
+    const pads = shopCost(faultById('worn-brake-pads'));
+    assert.ok(pads.low >= 1000 && pads.high <= 6000, `pads: ${pads.low} to ${pads.high}`);
+    const engine = shopCost(faultById('rod-knock'));
+    assert.ok(engine.low >= 25000 && engine.high <= 200000, `engine: ${engine.low} to ${engine.high}`);
+    assert.equal(money(175000), '₹1,75,000');
+    assert.equal(localizePrices('It usually costs about $40 to $90.'), 'It usually costs about ₹1,000 to ₹2,300.');
+    assert.equal(judgeQuote(faultById('worn-brake-pads'), 3000).verdict, 'typical');
+    assert.equal(judgeQuote(faultById('worn-brake-pads'), 20000).verdict, 'high');
+  } finally {
+    setRegion('us', { remember: false });
+  }
 });

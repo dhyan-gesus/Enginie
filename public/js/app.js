@@ -1,5 +1,6 @@
 // The site shell: page routing, and the parts that live on every page.
 
+import { region, REGIONS, setRegion } from './cost.js';
 import { autoEnhance, closeOpenDropdown } from './dropdown.js';
 import { reducedMotion, startInkPress, swapView } from './motion.js';
 import { $, $$, state, writePreference } from './shared.js';
@@ -11,6 +12,7 @@ import { renderFault, renderLibrary } from './views/library.js';
 
 const main = $('#main');
 let cleanup = null;
+let keepScroll = false; // Set when the page redraws in place, such as after switching prices
 
 const ROUTES = [
   { match: /^#?\/?$/, title: 'Enginie: what’s that noise?', nav: 'home', render: () => renderHome(main) },
@@ -36,7 +38,8 @@ function route() {
       else link.removeAttribute('aria-current');
     });
     closeMenu();
-    if (!(candidate.nav === 'help' && result[1])) window.scrollTo(0, 0);
+    if (!keepScroll && !(candidate.nav === 'help' && result[1])) window.scrollTo(0, 0);
+    keepScroll = false;
   });
 }
 
@@ -66,6 +69,31 @@ document.addEventListener('click', (event) => {
   setMechanicMode(true);
   if (location.hash === '#/faults') route();
   else location.hash = '#/faults';
+});
+
+/* ---------- Prices: India or the US ---------- */
+
+const regionToggle = $('#region-toggle');
+
+function showRegion() {
+  const here = region();
+  const other = REGIONS[here.id === 'in' ? 'us' : 'in'];
+  regionToggle.textContent = `Prices: ${here.name} ${here.symbol}`;
+  regionToggle.setAttribute('aria-label', `Prices ${here.where}. Switch to prices ${other.where}`);
+}
+
+function switchRegion(id = region().id === 'in' ? 'us' : 'in') {
+  setRegion(id);
+  showRegion();
+  // Stay put: they switched to read the prices in front of them.
+  keepScroll = true;
+  route();
+}
+
+regionToggle.addEventListener('click', () => switchRegion());
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-action="switch-region"]');
+  if (button) switchRegion(button.dataset.region);
 });
 
 /* ---------- Menu on small screens ---------- */
@@ -129,6 +157,7 @@ installButton.addEventListener('click', async () => {
 
 document.documentElement.classList.toggle('reduced', reducedMotion());
 showMode();
+showRegion();
 startInkPress();
 autoEnhance(main);
 addEventListener('hashchange', route);

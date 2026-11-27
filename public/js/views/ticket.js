@@ -1,12 +1,23 @@
 // The repair ticket: everything we know about one fault, in the order people need it.
 // Safety first, then what it is, then money, then what to do, then how to deal with the shop.
 
-import { diyCost, LABOR_RATE, money, moneyRange, shopCost } from '../cost.js';
+import { diyCost, laborRate, localizePrices, money, moneyRange, partsCost, region, REGIONS, shopCost } from '../cost.js';
 import { faultById } from '../data/faults.js';
 import { CONTEXTS, DRIVE_LABELS, URGENCY } from '../data/symptoms.js';
 import { $, escapeHtml, listWithOr, state } from '../shared.js';
 
-const bullets = (items) => `<ul class="dash-list">${items.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`;
+const bullets = (items) => `<ul class="dash-list">${items.map((item) => `<li>${escapeHtml(localizePrices(item))}</li>`).join('')}</ul>`;
+
+/** Says what the prices assume, with a button to see the other country's. */
+export function priceNote() {
+  const here = region();
+  const other = REGIONS[here.id === 'in' ? 'us' : 'in'];
+  const labor = `with labor at ${money(here.labor.low)} to ${money(here.labor.high)} an hour`;
+  const detail = here.id === 'in'
+    ? `Rough prices for common cars in India, ${labor}. Authorized service centers and imported or luxury cars often cost more, and GST may be extra.`
+    : `Rough US prices, ${labor}. European, luxury and heavy-duty vehicles often cost more.`;
+  return `${detail} <button class="link-button" type="button" data-action="switch-region" data-region="${other.id}">Show prices ${other.where}</button>`;
+}
 
 export function stampHtml(fault, { unsure = false, mini = false, tag = 'p' } = {}) {
   const size = mini ? 'stamp-mini' : 'stamp';
@@ -15,7 +26,7 @@ export function stampHtml(fault, { unsure = false, mini = false, tag = 'p' } = {
 }
 
 /** Typical cost as range bars on one shared scale, with the numbers written beside them. */
-export function costChart(fault, { quote = null, rate = LABOR_RATE } = {}) {
+export function costChart(fault, { quote = null, rate = laborRate() } = {}) {
   const shop = shopCost(fault, rate);
   if (!shop) return '<p>Nothing to pay for, based on this result.</p>';
   const diy = diyCost(fault);
@@ -41,7 +52,7 @@ function proPanel(fault) {
   const { pro } = fault;
   const labor = fault.noRepair
     ? ''
-    : `<p class="when"><strong>Typical book time:</strong> ${fault.labor[0]} to ${fault.labor[1]} hours. <strong>Parts:</strong> ${money(fault.parts[0])} to ${money(fault.parts[1])}.</p>`;
+    : `<p class="when"><strong>Typical book time:</strong> ${fault.labor[0]} to ${fault.labor[1]} hours. <strong>Parts:</strong> ${moneyRange(partsCost(fault))}.</p>`;
   return `
     <section class="ticket-row ticket-row-3 pro-panel" aria-label="Details for mechanics">
       <div class="field">
@@ -68,7 +79,7 @@ export function summaryText(fault) {
     `Urgency: ${URGENCY[fault.urgency]}. ${DRIVE_LABELS[fault.drive]}.`,
     `What it sounds like: ${fault.sound}`,
     `What's probably happening: ${fault.plain}`,
-    shop ? `Rough US shop cost: ${moneyRange(shop)}.` : null,
+    shop ? `Rough shop cost ${region().where}: ${moneyRange(shop)}.` : null,
     '',
     `What to tell the mechanic: ${fault.tellMechanic}`,
     '',
@@ -131,12 +142,12 @@ export function ticketHtml(fault, {
         <div class="field">
           <p class="field-label">What it should cost</p>
           ${costChart(fault)}
-          <p class="fine">Rough US prices, with labor at ${money(LABOR_RATE.low)} to ${money(LABOR_RATE.high)} an hour. European, luxury and heavy-duty vehicles often cost more. <a href="#/help/quote">Check a quote you’ve been given</a>.</p>
+          <p class="fine">${priceNote()} · <a href="#/help/quote">Check a quote you’ve been given</a></p>
         </div>
         <div class="field">
           <p class="field-label">Can I do it myself?</p>
           <p class="typed-value">${escapeHtml(fault.diy ?? 'Nothing to do')}</p>
-          <p>${escapeHtml(fault.diyNote ?? '')}</p>
+          <p>${escapeHtml(localizePrices(fault.diyNote ?? ''))}</p>
         </div>
       </section>
 
@@ -147,7 +158,7 @@ export function ticketHtml(fault, {
         </div>
         <div class="field">
           <p class="field-label">If money’s tight</p>
-          <p>${escapeHtml(fault.ifBroke)}</p>
+          <p>${escapeHtml(localizePrices(fault.ifBroke))}</p>
         </div>
       </section>
 

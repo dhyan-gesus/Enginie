@@ -66,7 +66,7 @@ export function renderAbout(main) {
     <section class="help-section" data-reveal aria-labelledby="costs-title">
       <h2 id="costs-title">Where the rest comes from</h2>
       <ul class="dash-list">
-        <li><strong>Costs</strong> are rough US estimates, worked out from a range of parts prices and typical shop hours, with labor at $110 to $180 an hour. We checked several against published ranges, but those sources vary a lot, and your price will depend on your vehicle and where you live.</li>
+        <li><strong>Costs</strong> are rough estimates, worked out from a range of parts prices and typical shop hours. US prices use labor at $110 to $180 an hour. Prices for India use labor at ₹400 to ₹1,000 an hour, and parts at about ₹25 for every US dollar, because parts for common Indian cars cost far less than in the US. We checked several against published ranges, but those sources vary a lot, and your price will depend on your vehicle and where you live. Switch between them with the Prices button in the menu.</li>
         <li><strong>Fault advice</strong> is general mechanical knowledge. A professional mechanic hasn’t reviewed it yet, so treat it as a starting point.</li>
         <li><strong>Help with shops</strong> is general consumer guidance, not legal advice, and the rules differ from place to place.</li>
       </ul>

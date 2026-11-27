@@ -2,7 +2,8 @@
 // Can I keep driving? What is it? What should it cost? What can I try first? How do I avoid
 // being overcharged? And for mechanics: how do I confirm it?
 //
-// Costs are rough US ranges. `parts` is in dollars and `labor` in shop hours. See cost.js.
+// Costs are rough US ranges. `parts` is in dollars and `labor` in shop hours; cost.js turns them
+// into Indian prices too. Write prices in tips as "$40 to $90" so they get converted as well.
 // `drive` is 'no', 'careful' or 'yes'. `follows` is what the noise speeds up with.
 
 export const AREAS = [
@@ -31,7 +32,7 @@ export const FAULTS = [
     follows: 'engine',
     sound: 'A deep, heavy knock from low in the engine that speeds up with the revs.',
     plain: 'A worn connecting rod bearing lets the rod hit the crankshaft on every turn. Low oil or low oil pressure is a frequent cause.',
-    driveNote: 'Turn it off. Each mile risks a rod breaking through the side of the engine, which turns a repair into a scrap engine.',
+    driveNote: 'Turn it off. Every minute of driving risks a rod breaking through the side of the engine, which turns a repair into a scrap engine.',
     wait: 'It can’t wait. Tow it.',
     parts: [1500, 5000],
     labor: [12, 25],
@@ -155,7 +156,7 @@ export const FAULTS = [
     diy: 'Easy to moderate',
     diyNote: 'On many engines, spark plugs and coils are a basic-tools job. Some V6 and V8 rear banks are much harder to reach.',
     firstChecks: [
-      'Have the codes read. Many US parts stores do this for free, and the code names the cylinder.',
+      'Have the codes read. Many parts stores and garages do this free or cheaply, and the code names the cylinder.',
       'If you’re handy, swap that cylinder’s coil with its neighbor. If the code moves, the coil is bad.',
     ],
     ifBroke: 'Get the free code read first. A single coil or a set of plugs is far cheaper than a catalytic converter damaged by waiting.',
@@ -259,12 +260,12 @@ export const FAULTS = [
     parts: [5, 80],
     labor: [0.3, 2],
     diy: 'Easy to moderate',
-    diyNote: 'Replacing a cracked hose is often a few dollars and a few minutes.',
+    diyNote: 'Replacing a cracked hose is often cheap and takes a few minutes.',
     firstChecks: [
       'With the engine off, look for cracked, soft or disconnected rubber hoses.',
       'Check that the oil cap and dipstick are seated properly.',
     ],
-    ifBroke: 'Look at the hoses yourself first. Many leaks are a few dollars of hose.',
+    ifBroke: 'Look at the hoses yourself first. Many leaks are just a cheap length of hose.',
     tellMechanic: 'I hear a hiss from the engine bay, and the idle is rough. Can you do a smoke test to find the leak before replacing parts?',
     ask: ['Did the smoke test show where it’s leaking?', 'What are the fuel trims at idle?'],
     watchOut: 'A smoke test finds the leak directly. Be careful of paying for several parts on a guess.',
@@ -439,9 +440,9 @@ export const FAULTS = [
     parts: [2, 40],
     labor: [0.2, 1],
     diy: 'Easy',
-    diyNote: 'A large hose clamp from a hardware store is a common fix, for a few dollars.',
+    diyNote: 'A large hose clamp from a hardware store is a common, cheap fix.',
     firstChecks: ['Once the exhaust is cold, tap the shields underneath to find the loose one.'],
-    ifBroke: 'A hose clamp costs a few dollars, and many fix it themselves.',
+    ifBroke: 'A hose clamp costs very little, and many fix it themselves.',
     tellMechanic: 'I hear a tinny buzz from underneath at certain revs. Could you tap-test the heat shields before looking at anything else?',
     ask: ['Can a clamp fix it, instead of a new part?'],
     watchOut: 'This should be a small bill. Be skeptical of anyone quoting a new exhaust or catalytic converter without showing you why.',
@@ -581,7 +582,7 @@ export const FAULTS = [
     labor: [1, 2.5],
     diy: 'Moderate',
     diyNote: 'Disconnect the battery first. Access is easy on some engines and awful on others.',
-    firstChecks: ['Have the charging system tested. Many US parts stores do this for free.', 'Check that the belt is tight and that the battery terminals are clean.'],
+    firstChecks: ['Have the charging system tested. Many parts stores and battery shops do this for free.', 'Check that the belt is tight and that the battery terminals are clean.'],
     ifBroke: 'Get the free test first. A remanufactured alternator can save a lot compared with a new one.',
     tellMechanic: 'I hear a whine from the engine bay that rises with the revs. Can you test charging voltage and ripple, and listen to the alternator?',
     ask: ['What were the charging voltage and ripple readings?', 'Is a remanufactured unit an option?'],
@@ -681,7 +682,7 @@ export const FAULTS = [
     parts: [200, 700],
     labor: [2, 4],
     diy: 'Shop only',
-    diyNote: 'In the US, refrigerant must be recovered with proper equipment by a certified technician.',
+    diyNote: 'Refrigerant has to be recovered with proper equipment, not let out into the air, so leave this to an AC specialist.',
     firstChecks: ['Switch the A/C on and off with the engine running. If the noise follows the switch, it’s the A/C system.'],
     ifBroke: 'Leave the A/C off and spend nothing yet, as long as the noise goes away with it.',
     tellMechanic: 'I hear a rattle that stops when I turn off the A/C. Can you check the compressor clutch and the refrigerant pressures?',
@@ -790,7 +791,7 @@ export const FAULTS = [
     firstChecks: [
       'Check that the battery terminals are clean and tight.',
       'Try a jump start.',
-      'Many US parts stores test batteries for free.',
+      'Many parts stores and battery shops test batteries for free.',
     ],
     ifBroke: 'Clean the terminals and try a jump before buying anything. Get the free test before replacing the battery.',
     tellMechanic: 'It clicks rapidly and won’t crank. A jump start [did or didn’t] help. Can you load test the battery and check voltage drop before replacing the starter?',
