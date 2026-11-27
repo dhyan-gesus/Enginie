@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.github.dhyangesus.enginie",
+      "sha256_cert_fingerprints": [
+        "EE:80:15:41:5A:C2:37:67:DB:03:D5:3A:32:9D:88:AF:A8:9A:9A:68:49:1D:E1:94:38:B6:DA:72:A3:10:F9:CF"
+      ]
+    }
+  }
+]
