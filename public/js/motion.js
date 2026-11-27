@@ -61,31 +61,6 @@ export function watchReveals(root) {
   return () => observer.disconnect();
 }
 
-/* ---------- Buttons that lean towards the pointer ---------- */
-
-export function magnetize(root) {
-  if (reducedMotion() || matchMedia('(hover: none)').matches) return () => {};
-  const items = [...root.querySelectorAll('[data-magnet]')];
-  const onMove = (event) => {
-    const item = event.currentTarget;
-    const box = item.getBoundingClientRect();
-    const x = (event.clientX - (box.left + box.width / 2)) / box.width;
-    const y = (event.clientY - (box.top + box.height / 2)) / box.height;
-    item.style.translate = `${(x * 12).toFixed(1)}px ${(y * 10).toFixed(1)}px`;
-  };
-  const onLeave = (event) => {
-    event.currentTarget.style.translate = '';
-  };
-  items.forEach((item) => {
-    item.addEventListener('pointermove', onMove);
-    item.addEventListener('pointerleave', onLeave);
-  });
-  return () => items.forEach((item) => {
-    item.removeEventListener('pointermove', onMove);
-    item.removeEventListener('pointerleave', onLeave);
-  });
-}
-
 /** Splits a headline into letters so that they can rise in one after another. */
 export function splitLetters(element) {
   const text = element.textContent.trim();

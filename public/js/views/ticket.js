@@ -189,6 +189,10 @@ export function ticketHtml(fault, {
         </section>` : ''}
 
       ${state.mechanicMode ? proPanel(fault) : ''}
+      <div class="mechanic-switch">
+        <button class="btn" type="button" data-action="toggle-mechanic" aria-expanded="${state.mechanicMode}">${state.mechanicMode ? 'Hide mechanic details' : 'Show mechanic details'}</button>
+        ${state.mechanicMode ? '' : '<p>Test steps, fault codes, parts prices and labor hours, for mechanics.</p>'}
+      </div>
 
       <div class="ticket-actions">
         <button class="btn" type="button" data-action="copy-summary" data-ink data-label="Copy summary">Copy summary</button>

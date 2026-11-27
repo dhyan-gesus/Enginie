@@ -149,17 +149,97 @@ function joinChunks(chunks) {
 }
 
 /** Reads an uploaded audio file, using up to the first MAX_FILE_SECONDS. */
+export const isVideo = (file) => file.type.startsWith('video/') || /\.(mp4|mov|m4v|webm|3gp|mkv)$/i.test(file.name);
+
+/**
+ * For videos the browser can't decode in one go: play it silently and keep the sound as it
+ * passes, up to MAX_FILE_SECONDS. Slower, since it runs in real time.
+ */
+async function soundFromVideo(file, context) {
+  const url = URL.createObjectURL(file);
+  const video = document.createElement('video');
+  video.playsInline = true;
+  video.preload = 'auto';
+  video.src = url;
+  try {
+    await new Promise((resolve, reject) => {
+      video.onloadedmetadata = resolve;
+      video.onerror = () => reject(new Error('This video can’t be played here.'));
+    });
+    const limit = Math.floor(MAX_FILE_SECONDS * context.sampleRate);
+    const chunks = [];
+    let total = 0;
+    const source = context.createMediaElementSource(video);
+    const tap = context.createScriptProcessor(4096, 2, 1);
+    const silence = context.createGain();
+    silence.gain.value = 0;
+    tap.onaudioprocess = (event) => {
+      if (video.paused || total >= limit) return;
+      const input = event.inputBuffer;
+      const mono = new Float32Array(input.length);
+      for (let channel = 0; channel < input.numberOfChannels; channel++) {
+        const data = input.getChannelData(channel);
+        for (let i = 0; i < mono.length; i++) mono[i] += data[i] / input.numberOfChannels;
+      }
+      chunks.push(mono);
+      total += mono.length;
+    };
+    source.connect(tap);
+    tap.connect(silence);
+    silence.connect(context.destination);
+    await context.resume();
+    await video.play();
+    await new Promise((resolve) => {
+      video.onended = resolve;
+      const check = setInterval(() => {
+        if (total >= limit || video.ended) {
+          clearInterval(check);
+          resolve();
+        }
+      }, 200);
+    });
+    video.pause();
+    tap.disconnect();
+    const samples = new Float32Array(Math.min(total, limit));
+    let at = 0;
+    for (const chunk of chunks) {
+      if (at >= samples.length) break;
+      samples.set(chunk.subarray(0, samples.length - at), at);
+      at += chunk.length;
+    }
+    if (!samples.some((value) => value !== 0)) throw new Error('This video has no sound.');
+    return {
+      length: samples.length,
+      sampleRate: context.sampleRate,
+      numberOfChannels: 1,
+      getChannelData: () => samples,
+      trimmedEarly: video.duration > MAX_FILE_SECONDS,
+    };
+  } finally {
+    video.removeAttribute('src');
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Reads a recording, or the sound from a video, as mono samples at SAMPLE_RATE. */
 export async function decodeFile(file) {
   const context = new AudioContext();
   try {
-    const decoded = await context.decodeAudioData(await file.arrayBuffer());
+    let decoded;
+    try {
+      // Browsers decode the sound inside most phone videos (MP4, MOV, WebM) the same way as audio.
+      decoded = await context.decodeAudioData(await file.arrayBuffer());
+    } catch (error) {
+      if (!isVideo(file)) throw error;
+      decoded = await soundFromVideo(file, context);
+    }
     const length = Math.min(decoded.length, Math.floor(MAX_FILE_SECONDS * decoded.sampleRate));
     const mono = new Float32Array(length);
     for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
       const data = decoded.getChannelData(channel);
       for (let i = 0; i < length; i++) mono[i] += data[i] / decoded.numberOfChannels;
     }
-    return { samples: resample(mono, decoded.sampleRate), trimmed: decoded.length > length };
+    return { samples: resample(mono, decoded.sampleRate), trimmed: decoded.length > length || Boolean(decoded.trimmedEarly) };
   } finally {
     context.close();
   }

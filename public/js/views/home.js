@@ -1,12 +1,12 @@
 // The main page: hear the engines, record the noise, answer a few questions, see what it could be.
 
-import { decodeFile, listMicrophones, MAX_FILE_SECONDS, startRecording } from '../audio.js';
+import { decodeFile, isVideo, listMicrophones, MAX_FILE_SECONDS, startRecording } from '../audio.js';
 import { engineById } from '../data/engines.js';
 import { faultById } from '../data/faults.js';
 import { CONTEXTS, FOLLOWS, LOCATIONS, RED_FLAGS, SOUND_WORDS } from '../data/symptoms.js';
 import { analyze, SAMPLE_RATE } from '../features.js';
 import { checkRecording, fitLabel, hearSound, MIN_SECONDS, PARTIAL_FIT, rankFaults } from '../match.js';
-import { magnetize, reducedMotion, splitLetters, startWave, watchReveals } from '../motion.js';
+import { reducedMotion, splitLetters, startWave, watchReveals } from '../motion.js';
 import { hideReadout, showSound, viewFor, voiceNoteHtml } from '../soundview.js';
 import {
   $, $$, databaseReady, engineOptions, escapeHtml, faultOptions, readPreference, realReferences,
@@ -100,8 +100,8 @@ function template() {
       <div class="hero-foot">
         <p class="hero-lede">Find out what it could be, whether it’s safe to keep driving, what a fair price looks like and what to ask the mechanic. It’s free, and there’s nothing to sign up for.</p>
         <div class="hero-actions">
-          <button class="cta cta-primary" type="button" data-go="recorder" data-ink data-magnet><span class="cta-dot" aria-hidden="true"></span>Record the noise</button>
-          <button class="cta" type="button" data-go="questions" data-ink data-magnet>Describe it instead</button>
+          <button class="cta cta-primary" type="button" data-go="recorder" data-ink><span class="cta-dot" aria-hidden="true"></span>Record the noise</button>
+          <button class="cta" type="button" data-go="questions" data-ink>Describe it instead</button>
         </div>
       </div>
     </section>
@@ -153,39 +153,40 @@ function template() {
           <div class="scope-screen">
             <canvas id="scope" role="img" aria-label="Sound display of the recording"></canvas>
           </div>
-          <div class="scope-foot" aria-hidden="true">
-            <span>0 s</span>
-            <span class="scope-key">Taller is louder. Colour is pitch: <span class="pitch-key">Rumble <span class="pitch-ramp"></span> Hiss</span></span>
-            <span id="chart-end">8 s</span>
-          </div>
         </div>
 
-        <div class="controls">
-          <button class="record-button" id="record" type="button" data-ink>
-            <span class="record-icon" aria-hidden="true"></span>
-            <span id="record-label">Start recording</span>
-          </button>
-          <p class="timer" id="timer" aria-hidden="true">0:00 / 0:08</p>
-          <div class="meter-wrap">
-            <p class="meter-label" id="mic-name">Microphone level</p>
-            <div class="level-meter" aria-hidden="true"><span id="level"></span></div>
+        <div class="capture">
+          <div class="capture-record">
+            <button class="record-button" id="record" type="button" data-ink>
+              <span class="record-icon" aria-hidden="true"></span>
+              <span id="record-label">Start recording</span>
+            </button>
+            <div class="record-readout">
+              <p class="timer" id="timer" aria-hidden="true">0:00 / 0:08</p>
+              <div class="meter-wrap">
+                <p class="meter-label" id="mic-name">Microphone level</p>
+                <div class="level-meter" aria-hidden="true"><span id="level"></span></div>
+              </div>
+            </div>
+            <label class="field-stack mic-picker" id="mic-picker" hidden>
+              <span>Microphone</span>
+              <select id="mic-select"></select>
+            </label>
           </div>
-          <p class="status" id="status" role="status"></p>
+
+          <p class="capture-or" aria-hidden="true"><span>or</span></p>
+
+          <label class="drop-zone" id="drop-zone">
+            <input class="visually-hidden" id="upload" type="file" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.ogg,.opus,.mp4,.mov,.webm,.3gp">
+            <svg class="drop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span class="drop-title">Upload a recording or video</span>
+            <span class="drop-hint">A voice note, an audio file or a video from your phone. Enginie only uses the sound.</span>
+          </label>
         </div>
 
+        <p class="status" id="status" role="status"></p>
         <div class="mic-help" id="mic-help" role="alert" hidden></div>
-
-        <div class="recorder-foot">
-          <label class="field-stack" id="mic-picker" hidden>
-            <span>Microphone</span>
-            <select id="mic-select"></select>
-          </label>
-          <label class="btn file-button" data-ink>
-            <input class="visually-hidden" id="upload" type="file" accept="audio/*,.m4a,.mp3,.wav,.aac,.ogg">
-            Upload a recording
-          </label>
-          <p class="fine">Your recording stays on this device. Nothing is uploaded.</p>
-        </div>
+        <p class="recorder-note">Your recording stays on this device. Nothing is sent anywhere.</p>
       </div>
 
       <div class="tips">
@@ -273,7 +274,6 @@ export function renderHome(main) {
     scope: $('#scope', main),
     caption: $('#scope-caption', main),
     scopePlay: $('#scope-play', main),
-    chartEnd: $('#chart-end', main),
     level: $('#level', main),
     micName: $('#mic-name', main),
     micHelp: $('#mic-help', main),
@@ -346,7 +346,6 @@ export function renderHome(main) {
     addEventListener('scroll', onScroll, { passive: true });
     cleanups.push(() => removeEventListener('scroll', onScroll));
   }
-  cleanups.push(magnetize(main));
 
   /* ---------- Recording chart ---------- */
 
@@ -368,7 +367,6 @@ export function renderHome(main) {
     el.scopePlay.dataset.label = 'Play the example';
     el.scopePlay.setAttribute('aria-label', 'Play the example');
     scopeSource = 'example';
-    el.chartEnd.textContent = `${Math.round(image.seconds)} s`;
     el.scope.setAttribute('aria-label', 'Example sound display of a rod knock: a heavy, regular beat low in the pitch range.');
   }
 
@@ -381,7 +379,6 @@ export function renderHome(main) {
     el.scopePlay.dataset.label = 'Play your recording';
     el.scopePlay.setAttribute('aria-label', 'Play your recording');
     scopeSource = 'recording';
-    el.chartEnd.textContent = `${Math.round(print.seconds)} s`;
     el.scope.setAttribute('aria-label', `Sound display of your recording. ${hearSound(print).label}.`);
   }
 
@@ -406,7 +403,7 @@ export function renderHome(main) {
     el.recordLabel.textContent = PHASE_LABELS[next];
     el.record.disabled = next === 'asking' || next === 'analysing';
     el.upload.disabled = next !== 'idle';
-    el.upload.closest('.file-button').dataset.disabled = String(next !== 'idle');
+    el.upload.closest('.drop-zone').dataset.disabled = String(next !== 'idle');
     el.micSelect.disabled = next !== 'idle';
   }
 
@@ -490,7 +487,6 @@ export function renderHome(main) {
     el.caption.hidden = true;
     el.scopePlay.hidden = true;
     scopeSource = null;
-    el.chartEnd.textContent = `${RECORD_SECONDS} s`;
     el.scope.setAttribute('aria-label', 'Live sound display of the recording in progress.');
     const screen = viewFor(el.scope) ?? showSound(el.scope, null);
     stopTrace = screen.startLive(recorder.analyser, recorder.sampleRate, RECORD_SECONDS);
@@ -822,21 +818,38 @@ export function renderHome(main) {
     else if (phase === 'idle') beginRecording();
   });
 
-  el.upload.addEventListener('change', async () => {
-    const file = el.upload.files[0];
-    el.upload.value = '';
-    if (!file) return;
+  // A recording or a video, picked or dropped. Videos only give up their sound.
+  async function useFile(file) {
     stopAllPlayback();
     hideMicHelp();
     setPhase('analysing');
-    setStatus('');
+    setStatus(isVideo(file) ? 'Taking the sound out of your video…' : '');
     try {
       const { samples, trimmed } = await decodeFile(file);
       await useSamples(samples, { source: 'file', trimmed });
     } catch {
       setPhase('idle');
-      setStatus(`“${file.name}” couldn’t be read. Use an audio file such as WAV, MP3 or M4A.`, true);
+      setStatus(`“${file.name}” couldn’t be read. Try a voice note, an audio file such as MP3 or M4A, or a video from your phone.`, true);
     }
+  }
+
+  el.upload.addEventListener('change', () => {
+    const file = el.upload.files[0];
+    el.upload.value = '';
+    if (file) useFile(file);
+  });
+
+  const dropZone = $('#drop-zone', main);
+  dropZone.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    dropZone.classList.add('is-over');
+  });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('is-over'));
+  dropZone.addEventListener('drop', (event) => {
+    event.preventDefault();
+    dropZone.classList.remove('is-over');
+    const file = event.dataTransfer.files[0];
+    if (file && phase === 'idle') useFile(file);
   });
 
   $('#show-results', main).addEventListener('click', async () => {

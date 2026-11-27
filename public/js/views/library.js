@@ -32,6 +32,9 @@ export function renderLibrary(main) {
       </label>
       <p class="filter-count" id="count" role="status"></p>
     </div>
+    <p class="mechanic-switch mechanic-switch-list">
+      <button class="link-button" type="button" data-action="toggle-mechanic" aria-pressed="${state.mechanicMode}">${state.mechanicMode ? 'Hide fault codes' : 'Show fault codes for mechanics'}</button>
+    </p>
     <ul class="fault-list" id="list"></ul>
     <p class="empty" id="empty" hidden></p>
   `;

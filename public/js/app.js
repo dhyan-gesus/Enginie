@@ -43,28 +43,22 @@ function route() {
   });
 }
 
-/* ---------- Mechanic mode ---------- */
+/* ---------- Mechanic details ---------- */
 
-const modeToggle = $('#mechanic-toggle');
-
-function showMode() {
-  modeToggle.setAttribute('aria-pressed', String(state.mechanicMode));
-  modeToggle.textContent = state.mechanicMode ? 'Mechanic mode: on' : 'Mechanic mode: off';
-}
-
+// Test steps, fault codes and labor hours. Fault pages have a button to show or hide them, and
+// "I'm a mechanic" on the home page turns them on.
 function setMechanicMode(on) {
   state.mechanicMode = on;
   writePreference('enginie-mechanic', on ? 'on' : null);
-  showMode();
 }
 
-modeToggle.addEventListener('click', () => {
-  setMechanicMode(!state.mechanicMode);
-  route();
-});
-
-// The "I'm a mechanic" choice on the home page.
 document.addEventListener('click', (event) => {
+  if (event.target.closest('[data-action="toggle-mechanic"]')) {
+    setMechanicMode(!state.mechanicMode);
+    keepScroll = true;
+    route();
+    return;
+  }
   if (!event.target.closest('[data-action="mechanic"]')) return;
   setMechanicMode(true);
   if (location.hash === '#/faults') route();
@@ -122,41 +116,12 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   });
 }
 
-/* ---------- Install as an app ---------- */
+/* ---------- No install prompt ---------- */
 
-// Browsers that can install the site say so with this event. iPhones never do, so there the
-// button explains the Share menu instead. Hidden once it's already running as an app.
-const installButton = $('#install-button');
-const installHint = $('#install-hint');
-const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const onIphone = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-let installPrompt = null;
-
-addEventListener('beforeinstallprompt', (event) => {
-  event.preventDefault();
-  installPrompt = event;
-  installButton.hidden = false;
-});
-addEventListener('appinstalled', () => {
-  installButton.hidden = true;
-  installHint.hidden = true;
-});
-if (!installed && onIphone) installButton.hidden = false;
-
-installButton.addEventListener('click', async () => {
-  if (installPrompt) {
-    installPrompt.prompt();
-    await installPrompt.userChoice;
-    installPrompt = null;
-    installButton.hidden = true;
-    return;
-  }
-  installHint.textContent = 'To install Enginie, tap the Share button in Safari, then “Add to Home Screen”.';
-  installHint.hidden = !installHint.hidden;
-});
+// Enginie has its own app in the Play Store, so the browser's "Install app" offer stays hidden.
+addEventListener('beforeinstallprompt', (event) => event.preventDefault());
 
 document.documentElement.classList.toggle('reduced', reducedMotion());
-showMode();
 showRegion();
 startInkPress();
 autoEnhance(main);

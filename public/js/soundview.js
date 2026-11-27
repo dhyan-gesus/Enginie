@@ -1,39 +1,19 @@
-// Draws sounds the way a voice message does: a row of rounded bars, taller where it's louder.
-// Each bar is coloured by its pitch, from a warm orange rumble up to a cool aqua hiss, so a
-// squeal and a knock look different at a glance. While a sound plays, the bars behind the dot
-// light up and the ones ahead wait, dimmed.
+// Draws sounds the way a voice message does: a row of flat, rounded bars, taller where it's
+// louder. While a sound plays, the bars behind the dot light up and the ones ahead wait, dimmed.
+// Pointing at a bar still names its pitch, from a deep rumble to a high hiss.
 
 import { freqToPosition, positionToFreq, RANGES } from './features.js';
-
-// From rumble at 0 to hiss at 1, in the same positions as the pitch scale used for matching.
-const PITCH_STOPS = [
-  [0, [255, 96, 64]],
-  [0.28, [255, 160, 52]],
-  [0.5, [255, 223, 63]],
-  [0.74, [150, 240, 165]],
-  [1, [100, 224, 255]],
-];
-
-const PITCH_COLOURS = Array.from({ length: 65 }, (_, i) => {
-  const level = i / 64;
-  const upper = Math.max(1, PITCH_STOPS.findIndex(([stop]) => stop >= level));
-  const [toStop, to] = PITCH_STOPS[upper];
-  const [fromStop, from] = PITCH_STOPS[upper - 1];
-  const blend = (level - fromStop) / (toStop - fromStop);
-  const [r, g, b] = from.map((value, c) => Math.round(value + (to[c] - value) * blend));
-  return `rgb(${r}, ${g}, ${b})`;
-});
-const pitchColour = (position) => PITCH_COLOURS[Math.round(Math.min(1, Math.max(0, position)) * 64)];
 
 const pitchName = (position) => {
   const hz = positionToFreq(Math.min(0.999, Math.max(0, position)));
   return (RANGES.find((range) => hz < range.below) ?? RANGES[RANGES.length - 1]).name.toLowerCase();
 };
 
+const BAR = '#ffdf3f';
 const HOT = '#fff6d6';
 const RECORDING = '#ff5a5f';
 
-/** Fades the quietest parts of the pitch picture so background noise doesn't pull the colour around. */
+/** Fades the quietest parts of the pitch picture so background noise doesn't pull the pitch around. */
 const CONTRAST = Uint8Array.from({ length: 256 }, (_, value) => Math.round(255 * Math.max(0, (value / 255 - 0.22) / 0.78) ** 1.15));
 
 /** Older saved recordings have no loudness line, so work one out from the picture. */
@@ -117,48 +97,26 @@ function barsOf(image, count) {
  * chunkier bars, and the tallest bar stops short of the edge so loud parts have room to stand out.
  */
 function geometry(width, height, compact) {
-  const bar = compact ? 3 : 5;
-  const gap = compact ? (width < 200 ? 2.5 : 3) : 4;
+  const bar = compact ? 3 : 4;
+  const gap = compact ? (width < 200 ? 2.5 : 3) : 3;
   const count = Math.max(8, Math.floor((width + gap) / (bar + gap)));
   const step = count > 1 ? (width - bar) / (count - 1) : 0;
   const middle = height / 2;
-  const pad = compact ? Math.min(6, height * 0.1) : 18;
+  const pad = compact ? Math.min(6, height * 0.1) : 8;
   const maxHalf = Math.max(2, Math.min(middle - pad, compact ? middle : 110));
   const minHalf = Math.min(maxHalf, bar / 2 + 0.75);
   return { bar, count, step, middle, maxHalf, minHalf, x: (i) => bar / 2 + i * step };
 }
 
-/**
- * One rounded bar with a soft halo and a bright core, like a lit tube. The halo is a wider,
- * faint stroke rather than a shadow blur, which would cost far more to draw.
- */
-function drawBar(context, x, middle, half, bar, colour, { halo = true, core = true } = {}) {
+/** One flat, rounded bar. */
+function drawBar(context, x, middle, half, bar, colour) {
   const reach = Math.max(0.01, half - bar / 2);
   context.strokeStyle = colour;
-  if (halo) {
-    context.globalAlpha = 0.16;
-    context.lineWidth = bar + 5;
-    context.beginPath();
-    context.moveTo(x, middle - reach);
-    context.lineTo(x, middle + reach);
-    context.stroke();
-    context.globalAlpha = 1;
-  }
   context.lineWidth = bar;
   context.beginPath();
   context.moveTo(x, middle - reach);
   context.lineTo(x, middle + reach);
   context.stroke();
-  if (core && half > bar * 1.5) {
-    context.strokeStyle = HOT;
-    context.globalAlpha = 0.5;
-    context.lineWidth = Math.max(1, bar * 0.38);
-    context.beginPath();
-    context.moveTo(x, middle - reach * 0.55);
-    context.lineTo(x, middle + reach * 0.55);
-    context.stroke();
-    context.globalAlpha = 1;
-  }
 }
 
 function knob(context, x, y, radius, colour) {
@@ -215,7 +173,7 @@ export function paintSampleBars(canvas, box, samples, count) {
   const amps = normalise(raw, shape.count, 0);
   for (let i = 0; i < shape.count; i++) {
     const half = shape.minHalf + amps[i] * (shape.maxHalf - shape.minHalf);
-    drawBar(context, shape.x(i), shape.middle, half, shape.bar, '#ffdf3f');
+    drawBar(context, shape.x(i), shape.middle, half, shape.bar, BAR);
   }
 }
 
@@ -307,10 +265,10 @@ function createView(canvas) {
     layer.height = canvas.height;
     layerContext.setTransform(ratio, 0, 0, ratio, 0, 0);
     layerContext.lineCap = 'round';
-    const { amps, pitch } = barsOf(image, shape.count);
+    const { amps } = barsOf(image, shape.count);
     for (let i = 0; i < shape.count; i++) {
       const half = shape.minHalf + amps[i] * (shape.maxHalf - shape.minHalf);
-      drawBar(layerContext, shape.x(i), shape.middle, half, shape.bar, pitchColour(pitch[i]));
+      drawBar(layerContext, shape.x(i), shape.middle, half, shape.bar, BAR);
     }
     layerReady = true;
   }
@@ -320,7 +278,7 @@ function createView(canvas) {
   function highlight(index, scale, colour) {
     const { amps } = barsOf(image, shape.count);
     const half = Math.min(shape.middle - 1, (shape.minHalf + amps[index] * (shape.maxHalf - shape.minHalf)) * scale);
-    drawBar(context, shape.x(index), shape.middle, half, shape.bar, colour, { core: false });
+    drawBar(context, shape.x(index), shape.middle, half, shape.bar, colour);
   }
 
   function render() {
@@ -380,20 +338,19 @@ function createView(canvas) {
     const now = performance.now();
     const drawn = live.drawn();
     const amps = live.amps();
-    const pitch = live.pitch();
     const added = live.added();
     for (let i = 0; i < drawn; i++) {
       // Each new bar pops up with a little overshoot, then settles.
       const t = Math.min(1, (now - added[i]) / 180);
       const pop = 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2;
       const half = shape.minHalf + amps[i] * (shape.maxHalf - shape.minHalf) * Math.max(0, pop);
-      drawBar(context, shape.x(i), shape.middle, Math.min(shape.middle - 1, half), shape.bar, pitchColour(pitch[i]), { core: t >= 1 });
+      drawBar(context, shape.x(i), shape.middle, Math.min(shape.middle - 1, half), shape.bar, BAR);
     }
     if (drawn < shape.count) {
       // The bar at the head bounces with the microphone right now, before it's written down.
       const x = shape.x(drawn);
       const half = shape.minHalf + live.now() * (shape.maxHalf - shape.minHalf);
-      drawBar(context, x, shape.middle, half, shape.bar, HOT, { core: false });
+      drawBar(context, x, shape.middle, half, shape.bar, HOT);
       waitingDots(drawn + 1);
       const beat = 0.5 + 0.5 * Math.sin(now / 160);
       context.fillStyle = RECORDING;
