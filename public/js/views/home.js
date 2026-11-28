@@ -156,31 +156,35 @@ function template() {
         </div>
 
         <div class="capture">
-          <div class="capture-record">
+          <div class="capture-card capture-live">
+            <p class="capture-kicker">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21m-3.5 0h7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+              Record it now
+            </p>
             <button class="record-button" id="record" type="button" data-ink>
               <span class="record-icon" aria-hidden="true"></span>
               <span id="record-label">Start recording</span>
             </button>
-            <div class="record-readout">
-              <p class="timer" id="timer" aria-hidden="true">0:00 / 0:08</p>
-              <div class="meter-wrap">
-                <p class="meter-label" id="mic-name">Microphone level</p>
-                <div class="level-meter" aria-hidden="true"><span id="level"></span></div>
-              </div>
-            </div>
-            <label class="field-stack mic-picker" id="mic-picker" hidden>
+            <label class="mic-picker" id="mic-picker" hidden>
               <span>Microphone</span>
               <select id="mic-select"></select>
             </label>
+            <p class="capture-hint">Start while the noise is happening. It stops by itself after ${RECORD_SECONDS} seconds.</p>
           </div>
 
           <p class="capture-or" aria-hidden="true"><span>or</span></p>
 
-          <label class="drop-zone" id="drop-zone">
+          <label class="capture-card capture-file drop-zone" id="drop-zone">
+            <span class="capture-kicker">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M10 12.5v4.2m0 0a1.6 1.6 0 1 1-1.6-1.6H10zm0-4.2 4 1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Already have one?
+            </span>
             <input class="visually-hidden" id="upload" type="file" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.ogg,.opus,.mp4,.mov,.webm,.3gp">
-            <svg class="drop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span class="drop-title">Upload a recording or video</span>
-            <span class="drop-hint">A voice note, an audio file or a video from your phone. Enginie only uses the sound.</span>
+            <span class="drop-body">
+              <svg class="drop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span class="drop-title">Upload a recording or video</span>
+              <span class="drop-hint">A voice note, audio file or phone video. Enginie only uses the sound.</span>
+            </span>
           </label>
         </div>
 
@@ -268,14 +272,13 @@ export function renderHome(main) {
   const el = {
     record: $('#record', main),
     recordLabel: $('#record-label', main),
-    timer: $('#timer', main),
+    clock: $('.scope-time', main),
+    screen: $('.scope', main),
     status: $('#status', main),
     goStatus: $('#go-status', main),
     scope: $('#scope', main),
     caption: $('#scope-caption', main),
     scopePlay: $('#scope-play', main),
-    level: $('#level', main),
-    micName: $('#mic-name', main),
     micHelp: $('#mic-help', main),
     micPicker: $('#mic-picker', main),
     micSelect: $('#mic-select', main),
@@ -384,7 +387,6 @@ export function renderHome(main) {
 
   /* ---------- Phases and messages ---------- */
 
-  const IDLE_HINT = `Start while the noise is happening. It stops by itself after ${RECORD_SECONDS} seconds.`;
   const PHASE_LABELS = {
     idle: 'Start recording',
     asking: 'Waiting for microphone',
@@ -407,9 +409,10 @@ export function renderHome(main) {
     el.micSelect.disabled = next !== 'idle';
   }
 
+  // While recording, the screen's own clock counts up towards the limit.
   const clock = (seconds) => `0:${String(Math.floor(seconds)).padStart(2, '0')}`;
   const setTimer = (elapsed = 0) => {
-    el.timer.textContent = `${clock(elapsed)} / ${clock(RECORD_SECONDS)}`;
+    el.clock.textContent = `${clock(elapsed)} / ${clock(RECORD_SECONDS)}`;
   };
 
   function hideMicHelp() {
@@ -441,16 +444,16 @@ export function renderHome(main) {
   el.micSelect.addEventListener('change', () => {
     writePreference('enginie-mic', el.micSelect.value);
     hideMicHelp();
-    setStatus(IDLE_HINT);
+    setStatus('');
   });
 
   /* ---------- Recording ---------- */
 
+  // Keeps track of the loudest moment, so a silent microphone can be spotted early.
   function runMeter() {
     if (!recorder) return;
     const db = recorder.level();
     if (db > loudestDb) loudestDb = db;
-    el.level.style.transform = `scaleX(${Math.max(0, Math.min(1, (db + 80) / 70))})`;
     meterFrame = requestAnimationFrame(runMeter);
   }
 
@@ -459,7 +462,7 @@ export function renderHome(main) {
     cancelAnimationFrame(meterFrame);
     stopTrace?.();
     stopTrace = null;
-    el.level.style.transform = 'scaleX(0)';
+    el.screen.classList.remove('is-recording');
   }
 
   async function beginRecording() {
@@ -481,10 +484,12 @@ export function renderHome(main) {
     }
 
     setPhase('recording');
-    setStatus('Listening. Keep the microphone near the noise.');
-    el.micName.textContent = recorder.deviceLabel ? `Listening with ${recorder.deviceLabel}` : 'Microphone level';
+    setStatus(recorder.deviceLabel ? `Listening with ${recorder.deviceLabel}. Keep it near the noise.` : 'Listening. Keep the microphone near the noise.');
     refreshMicrophones(recorder.deviceId);
-    el.caption.hidden = true;
+    el.caption.textContent = 'Recording';
+    el.caption.hidden = false;
+    el.screen.classList.add('is-recording');
+    setTimer(0);
     el.scopePlay.hidden = true;
     scopeSource = null;
     el.scope.setAttribute('aria-label', 'Live sound display of the recording in progress.');
@@ -523,7 +528,6 @@ export function renderHome(main) {
     setPhase('analysing');
     await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
     const check = checkRecording(samples);
-    setTimer();
     if (!check.ok) {
       setPhase('idle');
       restoreScope();
@@ -540,7 +544,7 @@ export function renderHome(main) {
     session.recording = { samples, print: analyze(samples), overloaded: check.overloaded, savedAs: null, ...details };
     showRecordingOnChart();
     setPhase('idle');
-    setStatus(IDLE_HINT);
+    setStatus('');
     showHeard();
     if (session.showResults) renderResults();
     else $('#questions', main).scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
@@ -903,7 +907,7 @@ export function renderHome(main) {
 
   setPhase('idle');
   setTimer();
-  setStatus(IDLE_HINT);
+  setStatus('');
   restoreAnswers();
 
   databaseReady.then(() => {

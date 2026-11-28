@@ -100,7 +100,9 @@ export function diyCost(fault) {
 }
 
 export const money = (value) => `${current.symbol}${current.format.format(Math.round(value))}`;
-export const moneyRange = ({ low, high }) => `${money(low)} to ${money(high)}`;
+/** A price range. When the cheapest fix costs nothing (say, better fuel), it reads "up to" instead of "₹0 to". */
+export const moneyRange = ({ low, high }, { start = false } = {}) =>
+  Math.round(low) > 0 ? `${money(low)} to ${money(high)}` : `${start ? 'Up' : 'up'} to ${money(high)}`;
 
 /** Rewrites "$40 to $90" in fault tips into the current region's money. */
 export const localizePrices = (text) => (current.partsPerDollar === 1 && current.symbol === '$'

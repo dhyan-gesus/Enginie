@@ -431,7 +431,20 @@ input::placeholder { color: var(--ink); opacity: 0.6; font-weight: 400; }
   font-variant-numeric: tabular-nums;
   color: rgb(255 223 63 / 0.8);
 }
-.scope-screen { position: relative; height: clamp(96px, 15vh, 132px); margin: 4px 0 6px; }
+.scope-screen { position: relative; height: clamp(124px, 19vh, 160px); margin: 4px 0 2px; }
+/* While recording, the screen says so: a blinking red light and a clock counting to the limit. */
+.scope.is-recording .scope-caption { display: flex; align-items: center; gap: 10px; color: #fff; text-transform: uppercase; letter-spacing: 0.08em; }
+.scope.is-recording .scope-caption::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5a5f;
+  box-shadow: 0 0 0 4px rgb(255 90 95 / 0.25);
+  animation: rec-light 1.2s ease-in-out infinite;
+}
+.scope.is-recording .scope-time { color: #fff; }
+@keyframes rec-light { 50% { opacity: 0.35; } }
 .scope-screen canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: pointer; }
 /* A voice message: round play button, bars, and a clock that counts while it plays. */
 .voice-note {
@@ -538,36 +551,6 @@ input::placeholder { color: var(--ink); opacity: 0.6; font-weight: 400; }
 .record-button[data-phase='recording'] .record-icon { border-radius: 4px; background: #fff; animation: breathe 1.2s ease-in-out infinite; }
 @keyframes breathe { 50% { transform: scale(0.82); } }
 
-.timer { font: 700 1.5rem/1 var(--typed); white-space: nowrap; font-variant-numeric: tabular-nums; }
-
-.meter-wrap { display: grid; gap: 6px; }
-.meter-label { font-size: 0.875rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* An LED-style level meter on the same dark screen as the sound display. */
-.level-meter {
-  position: relative;
-  height: 14px;
-  padding: 3px;
-  border-radius: 7px;
-  background: var(--screen);
-  overflow: hidden;
-}
-.level-meter span {
-  display: block;
-  height: 100%;
-  border-radius: 4px;
-  background: linear-gradient(90deg, var(--canary) 0 62%, rgb(255 170 60) 80%, #ff5a5f);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 0.08s linear;
-}
-.level-meter::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(90deg, transparent 0 7px, var(--screen) 7px 9px);
-  pointer-events: none;
-}
-
 .status { grid-column: 1 / -1; min-height: 1.5em; max-width: 70ch; }
 
 .mic-help {
@@ -579,17 +562,47 @@ input::placeholder { color: var(--ink); opacity: 0.6; font-weight: 400; }
 .mic-help h3 { font: 700 1.375rem/1.1 var(--display); color: var(--red); margin-bottom: 8px; }
 .mic-help > p { margin-top: 10px; }
 
-/* Two ways in: record it now, or bring a recording or video you already have. */
+/* Two ways in, each on a card of its own: record it now, or bring a recording or video you
+   already have. The upload card is dashed all round, because you can drop a file on it. */
 .capture {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 14px;
   padding: 16px;
   border-top: var(--rule);
 }
-.capture-record { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
-.capture .record-button { width: 100%; min-width: 0; }
-.record-readout { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px 18px; }
+.capture-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px 16px;
+  border: var(--rule);
+  border-radius: 14px;
+  background: var(--chart);
+}
+.capture-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 800 1rem/1 var(--display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.capture-kicker svg { flex: none; width: 20px; height: 20px; }
+.capture-live .record-button { width: 100%; min-width: 0; }
+.capture-hint { font-size: 0.9375rem; }
+.mic-picker {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.mic-picker .dropdown-button { min-height: 40px; padding-block: 6px; font: 500 0.9375rem/1.2 var(--body); }
 .capture-or {
   display: flex;
   flex-direction: column;
@@ -601,18 +614,18 @@ input::placeholder { color: var(--ink); opacity: 0.6; font-weight: 400; }
 .capture-or::before, .capture-or::after { content: ''; flex: 1; width: 2px; background: var(--ink-soft); }
 .capture-or span { display: grid; place-items: center; width: 40px; height: 40px; border: var(--rule); border-radius: 50%; }
 .drop-zone {
+  grid-template-rows: auto 1fr;
+  border-style: dashed;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.drop-body {
   display: grid;
   place-content: center;
   justify-items: center;
   gap: 6px;
-  min-height: 160px;
-  padding: 18px;
-  border: 2px dashed var(--ink);
-  border-radius: 14px;
-  background: var(--chart);
+  min-height: 112px;
   text-align: center;
-  cursor: pointer;
-  transition: background-color 0.15s;
 }
 .drop-zone:hover, .drop-zone.is-over { background: #fff; border-style: solid; }
 .drop-zone:focus-within { outline: 3px solid var(--red); outline-offset: 2px; }
@@ -621,6 +634,7 @@ input::placeholder { color: var(--ink); opacity: 0.6; font-weight: 400; }
 .drop-title { font: 800 1.5rem/1.05 var(--display); }
 .drop-hint { max-width: 34ch; font-size: 0.9375rem; }
 .recorder > .status { padding: 0 16px; }
+.recorder > .status:empty { min-height: 0; }
 .recorder-note { padding: 0 16px 14px; font-size: 0.9375rem; }
 
 /* Mechanic details: shown or hidden with a plain button, never a mystery switch. */
@@ -1259,7 +1273,7 @@ input::placeholder { color: var(--ink); opacity: 0.6; font-weight: 400; }
   .capture { grid-template-columns: 1fr; }
   .capture-or { flex-direction: row; }
   .capture-or::before, .capture-or::after { width: auto; height: 2px; }
-  .drop-zone { min-height: 128px; }
+  .drop-body { min-height: 96px; }
   .question-grid { grid-template-columns: 1fr; }
   .question { border-right: 0 !important; grid-column: auto !important; }
   .ticket-head { grid-template-columns: 1fr; }

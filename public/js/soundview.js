@@ -1,6 +1,8 @@
 // Draws sounds the way a voice message does: a row of flat, rounded bars, taller where it's
-// louder. While a sound plays, the bars behind the dot light up and the ones ahead wait, dimmed.
+// louder. While a sound plays, the bars behind the line light up and the ones ahead wait, dimmed.
 // Pointing at a bar still names its pitch, from a deep rumble to a high hiss.
+// The big screen on the home page also gets a time ruler, a centre line, bars that grow in when a
+// new sound arrives, and a red "now" line that writes the bars while you record.
 
 import { freqToPosition, positionToFreq, RANGES } from './features.js';
 
@@ -12,6 +14,12 @@ const pitchName = (position) => {
 const BAR = '#ffdf3f';
 const HOT = '#fff6d6';
 const RECORDING = '#ff5a5f';
+/** Height of the time ruler under the big screen's bars. */
+const RULER = 20;
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Quiet bars are a little see-through, so the loud moments stand out. */
+const shade = (amp) => 0.5 + 0.5 * Math.min(1, amp * 1.4);
+const easeOut = (t) => 1 - (1 - t) ** 3;
 
 /** Fades the quietest parts of the pitch picture so background noise doesn't pull the pitch around. */
 const CONTRAST = Uint8Array.from({ length: 256 }, (_, value) => Math.round(255 * Math.max(0, (value / 255 - 0.22) / 0.78) ** 1.15));
@@ -109,14 +117,44 @@ function geometry(width, height, compact) {
 }
 
 /** One flat, rounded bar. */
-function drawBar(context, x, middle, half, bar, colour) {
+function drawBar(context, x, middle, half, bar, colour, alpha = 1) {
   const reach = Math.max(0.01, half - bar / 2);
+  context.globalAlpha = alpha;
   context.strokeStyle = colour;
   context.lineWidth = bar;
   context.beginPath();
   context.moveTo(x, middle - reach);
   context.lineTo(x, middle + reach);
   context.stroke();
+  context.globalAlpha = 1;
+}
+
+/** A faint line along the middle, so silence reads as a flat line rather than nothing. */
+function centreLine(context, from, to, middle) {
+  if (to <= from) return;
+  context.fillStyle = BAR;
+  context.globalAlpha = 0.16;
+  context.fillRect(from, Math.round(middle) - 1, to - from, 2);
+  context.globalAlpha = 1;
+}
+
+/** Second marks under the big screen. Labels thin out so they never crowd a narrow screen. */
+function drawRuler(context, width, top, seconds) {
+  if (!(seconds > 0)) return;
+  const every = [1, 2, 5, 10, 15, 30].find((step) => (step / seconds) * width >= 46) ?? 60;
+  context.save();
+  context.fillStyle = BAR;
+  context.globalAlpha = 0.7;
+  for (let t = 0; t <= seconds + 1e-6; t += every / 2) {
+    const x = Math.min(width - 1, Math.round((t / seconds) * width));
+    const major = Math.abs(t / every - Math.round(t / every)) < 1e-6;
+    context.fillRect(x, top + 2, 1, major ? 6 : 3);
+  }
+  context.font = '600 12px Barlow, system-ui, sans-serif';
+  context.textBaseline = 'top';
+  context.textAlign = 'center';
+  for (let t = every; t < seconds - every * 0.4; t += every) context.fillText(`${t}s`, (t / seconds) * width, top + 9);
+  context.restore();
 }
 
 function knob(context, x, y, radius, colour) {
@@ -173,7 +211,7 @@ export function paintSampleBars(canvas, box, samples, count) {
   const amps = normalise(raw, shape.count, 0);
   for (let i = 0; i < shape.count; i++) {
     const half = shape.minHalf + amps[i] * (shape.maxHalf - shape.minHalf);
-    drawBar(context, shape.x(i), shape.middle, half, shape.bar, BAR);
+    drawBar(context, shape.x(i), shape.middle, half, shape.bar, BAR, shade(amps[i]));
   }
 }
 
@@ -241,7 +279,12 @@ function createView(canvas) {
   let hover = null;
   let hoverFrame = null;
   let live = null;
+  let intro = null;
+  let introFrame = null;
   const clock = canvas.closest('.voice-note, .scope')?.querySelector('[data-clock]') ?? null;
+  // Only the big screen on the home page has room for a time ruler.
+  const big = Boolean(canvas.closest('.scope'));
+  const barsHeight = () => (big ? Math.max(20, height - RULER) : height);
 
   // Sized from the resize watcher, which runs after layout. Measuring the canvas directly would
   // force the browser to lay out the whole page again for every display, which made pages stutter.
@@ -256,7 +299,7 @@ function createView(canvas) {
   }
 
   function reshape() {
-    shape = width && height ? geometry(width, height, compact) : null;
+    shape = width && height ? geometry(width, barsHeight(), compact) : null;
     layerReady = false;
   }
 
@@ -266,9 +309,13 @@ function createView(canvas) {
     layerContext.setTransform(ratio, 0, 0, ratio, 0, 0);
     layerContext.lineCap = 'round';
     const { amps } = barsOf(image, shape.count);
+    if (big) {
+      centreLine(layerContext, 0, width, shape.middle);
+      drawRuler(layerContext, width, barsHeight(), seconds);
+    }
     for (let i = 0; i < shape.count; i++) {
       const half = shape.minHalf + amps[i] * (shape.maxHalf - shape.minHalf);
-      drawBar(layerContext, shape.x(i), shape.middle, half, shape.bar, BAR);
+      drawBar(layerContext, shape.x(i), shape.middle, half, shape.bar, BAR, shade(amps[i]));
     }
     layerReady = true;
   }
@@ -290,7 +337,14 @@ function createView(canvas) {
       return;
     }
     if (!image) {
-      waitingDots(0);
+      if (big) {
+        centreLine(context, 0, width, shape.middle);
+        drawRuler(context, width, barsHeight(), seconds);
+      } else waitingDots(0);
+      return;
+    }
+    if (intro !== null) {
+      renderIntro();
       return;
     }
     if (!layerReady) paintLayer();
@@ -312,12 +366,44 @@ function createView(canvas) {
       context.globalAlpha = 0.3;
       context.drawImage(layer, 0, 0, width, height);
       context.restore();
-      // The bar under the dot jumps up, white hot, as the sound passes through it.
+      // The bar under the line jumps up, white hot, as the sound passes through it.
       highlight(barAt(x), 1.12, HOT);
-      knob(context, x, shape.middle, compact ? 5 : 7, HOT);
+      if (big) {
+        context.fillStyle = HOT;
+        context.fillRect(Math.round(x) - 1, 2, 2, barsHeight() - 4);
+        knob(context, x, 6, 5, HOT);
+      } else knob(context, x, shape.middle, compact ? 5 : 7, HOT);
     }
 
     if (hover !== null && playhead === null) highlight(hover, 1.08, HOT);
+  }
+
+  /** A new sound grows out of the centre line, sweeping from left to right. */
+  function renderIntro() {
+    const elapsed = performance.now() - intro;
+    const { amps } = barsOf(image, shape.count);
+    centreLine(context, 0, width, shape.middle);
+    drawRuler(context, width, barsHeight(), seconds);
+    for (let i = 0; i < shape.count; i++) {
+      const t = Math.min(1, Math.max(0, (elapsed - (i / shape.count) * 420) / 380));
+      if (t <= 0) continue;
+      const half = shape.minHalf + amps[i] * (shape.maxHalf - shape.minHalf) * easeOut(t);
+      drawBar(context, shape.x(i), shape.middle, half, shape.bar, t < 1 ? HOT : BAR, shade(amps[i]) * Math.min(1, t * 2));
+    }
+  }
+
+  function playIntro() {
+    cancelAnimationFrame(introFrame);
+    if (!big || still()) {
+      intro = null;
+      return;
+    }
+    intro = performance.now();
+    introFrame = requestAnimationFrame(function tick() {
+      if (performance.now() - intro >= 820) intro = null;
+      render();
+      if (intro !== null) introFrame = requestAnimationFrame(tick);
+    });
   }
 
   /** Small dots along the middle where sound hasn't arrived yet. */
@@ -339,14 +425,31 @@ function createView(canvas) {
     const drawn = live.drawn();
     const amps = live.amps();
     const added = live.added();
+    if (big) {
+      drawRuler(context, width, barsHeight(), live.duration);
+      centreLine(context, drawn < shape.count ? shape.x(drawn) : width, width, shape.middle);
+    }
     for (let i = 0; i < drawn; i++) {
       // Each new bar pops up with a little overshoot, then settles.
       const t = Math.min(1, (now - added[i]) / 180);
       const pop = 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2;
       const half = shape.minHalf + amps[i] * (shape.maxHalf - shape.minHalf) * Math.max(0, pop);
-      drawBar(context, shape.x(i), shape.middle, Math.min(shape.middle - 1, half), shape.bar, BAR);
+      drawBar(context, shape.x(i), shape.middle, Math.min(shape.middle - 1, half), shape.bar, BAR, shade(amps[i]));
     }
-    if (drawn < shape.count) {
+    if (drawn < shape.count && big) {
+      // A red line writes the sound down, like a tape recorder's head. The bar under it bounces
+      // with the microphone right now, before it's written down.
+      const x = shape.x(drawn);
+      const half = shape.minHalf + live.now() * (shape.maxHalf - shape.minHalf);
+      const beat = 0.5 + 0.5 * Math.sin(now / 160);
+      context.fillStyle = RECORDING;
+      context.globalAlpha = 0.14 + beat * 0.12;
+      context.fillRect(x - 10, 0, 20, barsHeight());
+      context.globalAlpha = 1;
+      context.fillRect(Math.round(x) - 1, 0, 2, barsHeight());
+      drawBar(context, x, shape.middle, Math.min(shape.middle - 1, half), shape.bar + 2, HOT);
+      knob(context, x, 6, 5 + beat, RECORDING);
+    } else if (drawn < shape.count) {
       // The bar at the head bounces with the microphone right now, before it's written down.
       const x = shape.x(drawn);
       const half = shape.minHalf + live.now() * (shape.maxHalf - shape.minHalf);
@@ -396,6 +499,7 @@ function createView(canvas) {
 
   const view = {
     set(next, options = {}) {
+      const fresh = next && next !== image;
       image = next;
       seconds = options.seconds ?? next?.seconds ?? seconds;
       const nextCompact = options.compact ?? compact;
@@ -406,6 +510,7 @@ function createView(canvas) {
       layerReady = false;
       hover = null;
       showTotal();
+      if (fresh) playIntro();
       // Before its first size arrives this draws nothing, and the resize watcher draws it in time
       // for the next paint.
       render();
@@ -414,6 +519,8 @@ function createView(canvas) {
     /** Draws the microphone as it records, filling the bars in until time is up. */
     startLive(analyser, sampleRate, duration) {
       view.stopPlayhead();
+      cancelAnimationFrame(introFrame);
+      intro = null;
       live = createLiveCapture(analyser, sampleRate, duration, () => shape?.count ?? 120);
       let frame = requestAnimationFrame(function tick() {
         live.capture();
@@ -512,6 +619,7 @@ function createLiveCapture(analyser, sampleRate, duration, countNow) {
 
   return {
     capture,
+    duration,
     finished: () => drawn >= count && performance.now() - added[count - 1] > 200,
     drawn: () => drawn,
     amps: () => amps,

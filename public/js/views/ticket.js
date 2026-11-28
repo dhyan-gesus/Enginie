@@ -35,7 +35,7 @@ export function costChart(fault, { quote = null, rate = laborRate() } = {}) {
   const row = (label, range, showQuote) => `
     <div class="cost-row">
       <p class="cost-label">${label}</p>
-      <p class="cost-value">${moneyRange(range)}</p>
+      <p class="cost-value">${moneyRange(range, { start: true })}</p>
       <div class="cost-track" aria-hidden="true">
         <span class="cost-range" style="left:${place(range.low)};width:calc(${place(range.high)} - ${place(range.low)})"></span>
         ${showQuote ? `<span class="cost-quote" style="left:${place(quote)}"></span>` : ''}

@@ -60,7 +60,7 @@ export function renderLibrary(main) {
             <span class="fault-sound">${escapeHtml(fault.sound)}</span>
             ${codes}
           </span>
-          <span class="fault-price">${shop ? moneyRange(shop) : 'No repair'}</span>
+          <span class="fault-price">${shop ? moneyRange(shop, { start: true }) : 'No repair'}</span>
           ${stampHtml(fault, { mini: true, tag: 'span' })}
         </a>
       </li>`;
