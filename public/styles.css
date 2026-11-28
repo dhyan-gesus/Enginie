@@ -26,7 +26,9 @@
   --display: 'Barlow Condensed', 'Arial Narrow', 'Segoe UI', sans-serif;
   --typed: 'Courier Prime', 'Courier New', monospace;
 
-  --gutter: clamp(16px, 4vw, 48px);
+  /* The page is drawn edge to edge on phones (viewport-fit=cover), so the side margins also clear
+     a notch or rounded corner when the phone is turned sideways. */
+  --gutter: max(clamp(16px, 4vw, 48px), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
   --rule: 2px solid var(--ink);
   --spring: cubic-bezier(0.25, 1.55, 0.45, 1);
   --glide: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -1072,8 +1074,11 @@ input::placeholder { color: var(--ink); opacity: 0.6; font-weight: 400; }
 
 .fault-list { margin-top: 16px; border: var(--rule); background: var(--stock); }
 .fault-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; padding: 10px 14px; }
-/* Rows out of sight aren't laid out, painted or drawn until they scroll near, so long lists open fast. */
-.fault-row, .engine-row { content-visibility: auto; contain-intrinsic-size: auto 84px; }
+/* Rows out of sight aren't laid out, painted or drawn until they scroll near, so long lists open fast.
+   Until then the page counts each one at the size below, so it must be close to the real height:
+   a guess far too small made the page grow while you scrolled, so you could never reach the bottom.
+   Smaller screens, where rows wrap and grow taller, set their own sizes further down. */
+.fault-row, .engine-row { content-visibility: auto; contain-intrinsic-size: auto 96px; }
 .fault-row + .fault-row { border-top: var(--rule); }
 .fault-play { align-self: center; }
 .fault-link {
@@ -1196,7 +1201,9 @@ input::placeholder { color: var(--ink); opacity: 0.6; font-weight: 400; }
 
 /* ---------- Footer, tooltips ---------- */
 
-.footer { padding-block: 40px 44px; font-size: 0.9375rem; }
+/* Newer Android phones draw the page behind the navigation bar, so the end of the page needs
+   room to scroll clear of it. Without this the last lines sat underneath the bar. */
+.footer { padding-block: 40px calc(44px + env(safe-area-inset-bottom, 0px)); font-size: 0.9375rem; }
 .footer p { max-width: 70ch; }
 .footer p + p { margin-top: 6px; font-weight: 600; }
 
@@ -1261,6 +1268,7 @@ input::placeholder { color: var(--ink); opacity: 0.6; font-weight: 400; }
   .fault-link { grid-template-columns: 120px minmax(0, 1fr); }
   .fault-thumb { width: 120px; grid-row: span 3; }
   .fault-price, .fault-link .stamp-mini { grid-column: 2; }
+  .fault-row { contain-intrinsic-size: auto 150px; }
   .quote-form { grid-template-columns: 1fr 1fr; }
   .ticket-row-3 { grid-template-columns: 1fr; }
   .ticket-row-3 .field + .field { border-left: 0; border-top: var(--rule); }
@@ -1291,6 +1299,8 @@ input::placeholder { color: var(--ink); opacity: 0.6; font-weight: 400; }
   .fault-thumb { width: 100%; grid-row: auto; }
   .fault-price, .fault-link .stamp-mini { grid-column: auto; }
   .engine-row { grid-template-columns: auto minmax(0, 1fr); }
+  .fault-row { contain-intrinsic-size: auto 240px; }
+  .engine-row { contain-intrinsic-size: auto 170px; }
   .engine-firing { grid-column: 1 / -1; }
 }
 
