@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { ENGINES } from '../public/js/data/engines.js';
 import { faultById, FAULTS } from '../public/js/data/faults.js';
 import { analyze } from '../public/js/features.js';
-import { synthesize } from '../public/js/synth.js';
+import { simulatedTake, synthesize } from '../public/js/synth.js';
 import { AUDIO_FILE, readAudio } from './wav.mjs';
 
 const SECONDS = 4;
@@ -40,11 +40,9 @@ const encodeImage = ({ image, seconds }) => ({
 });
 const list = (values, places) => Array.from(values, (value) => Number(value.toFixed(places)));
 
+// Each picture is the example people hear when they press play, so the bars match the sound.
 const faultImages = {};
-FAULTS.forEach((fault, index) => {
-  const engine = fault.onlyDiesel ? 'diesel4' : 'i4';
-  faultImages[fault.id] = encodeImage(analyze(synthesize(fault.id, { seed: 1000 + index, duration: SECONDS, engine })));
-});
+for (const fault of FAULTS) faultImages[fault.id] = encodeImage(analyze(simulatedTake(fault.id)));
 
 const engineImages = {};
 ENGINES.forEach((engine, index) => {

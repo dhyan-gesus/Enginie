@@ -117,7 +117,7 @@ export function stopAllPlayback() {
   state.playingButton = null;
 }
 
-/** Plays on the first press, stops on the second. `onFinished` runs whenever it stops. */
+/** Plays on the first press, stops on the second. Resolves to whether it started playing. */
 export async function togglePlayback(button, getSamples, onFinished = () => {}) {
   const wasPlaying = state.playingButton === button;
   stopAllPlayback();
@@ -130,12 +130,11 @@ export async function togglePlayback(button, getSamples, onFinished = () => {}) 
   labelButton(button, button.dataset.playingLabel ?? 'Stop');
   button.dataset.playing = 'true';
   button.setAttribute('aria-pressed', 'true');
-  await play(getSamples(), () => {
+  return play(getSamples(), () => {
     if (state.playingButton === button) {
       resetPlayButton(button);
       state.playingButton = null;
     }
     onFinished();
   });
-  return true;
 }

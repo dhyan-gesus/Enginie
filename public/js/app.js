@@ -43,6 +43,20 @@ function route() {
   });
 }
 
+/**
+ * Redraws the current page after a setting changes, keeping the reader where they are. Pages that
+ * hold something worth keeping, such as a recording in progress or a search, redraw only what the
+ * setting affects. Others are simply drawn again.
+ */
+function redraw() {
+  if (cleanup?.refresh) {
+    cleanup.refresh();
+    return;
+  }
+  keepScroll = true;
+  route();
+}
+
 /* ---------- Mechanic details ---------- */
 
 // Test steps, fault codes and labor hours. Fault pages have a button to show or hide them, and
@@ -55,8 +69,7 @@ function setMechanicMode(on) {
 document.addEventListener('click', (event) => {
   if (event.target.closest('[data-action="toggle-mechanic"]')) {
     setMechanicMode(!state.mechanicMode);
-    keepScroll = true;
-    route();
+    redraw();
     return;
   }
   if (!event.target.closest('[data-action="mechanic"]')) return;
@@ -80,8 +93,7 @@ function switchRegion(id = region().id === 'in' ? 'us' : 'in') {
   setRegion(id);
   showRegion();
   // Stay put: they switched to read the prices in front of them.
-  keepScroll = true;
-  route();
+  redraw();
 }
 
 regionToggle.addEventListener('click', () => switchRegion());
@@ -103,6 +115,30 @@ function closeMenu() {
 menuButton.addEventListener('click', () => {
   const open = menu.classList.toggle('is-open');
   menuButton.setAttribute('aria-expanded', String(open));
+});
+
+/* ---------- Skip link ---------- */
+
+// Moves to the page's content without changing the address. Changing it to #main would make the
+// router think it was a new page and show the home page instead.
+$('.skip-link').addEventListener('click', (event) => {
+  event.preventDefault();
+  main.focus();
+});
+
+/* ---------- Dropped files ---------- */
+
+// A file dropped where nothing expects it would otherwise open in the browser and replace the
+// site. The home page accepts files dropped anywhere on it; everywhere else they're ignored.
+const carriesFiles = (event) => event.dataTransfer?.types.includes('Files');
+addEventListener('dragover', (event) => {
+  if (!carriesFiles(event)) return;
+  // Pages that take files have already accepted the drag. Elsewhere, show that it can't go here.
+  if (!event.defaultPrevented) event.dataTransfer.dropEffect = 'none';
+  event.preventDefault();
+});
+addEventListener('drop', (event) => {
+  if (carriesFiles(event)) event.preventDefault();
 });
 
 /* ---------- Offline support ---------- */

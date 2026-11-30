@@ -7,7 +7,7 @@ import { AREAS, faultById, FAULTS } from '../public/js/data/faults.js';
 import { CONTEXTS, FOLLOWS, LOCATIONS, SOUND_WORDS } from '../public/js/data/symptoms.js';
 import { analyze, distance, resample, SAMPLE_RATE, similarity } from '../public/js/features.js';
 import { checkRecording, hearSound, parseDatabase, rankFaults, STRONG_FIT, symptomScore } from '../public/js/match.js';
-import { hasSound, synthesize } from '../public/js/synth.js';
+import { hasSound, simulatedTake, synthesize } from '../public/js/synth.js';
 
 const sine = (hz, seconds = 4, level = 0.5) => Float32Array.from(
   { length: seconds * SAMPLE_RATE },
@@ -79,8 +79,8 @@ test('a fault that must stop the vehicle never says it is fine to drive', () => 
 });
 
 test('the database file is up to date with the sounds and analysis', () => {
-  // Must match build-database.mjs: the first fault, seed 1000, on an inline 4.
-  const fresh = analyze(synthesize(FAULTS[0].id, { seed: 1000, duration: 4, engine: 'i4' }));
+  // Must match build-database.mjs: each picture is the example take people hear.
+  const fresh = analyze(simulatedTake(FAULTS[0].id));
   const stored = db.faultImages.get(FAULTS[0].id);
   // The file keeps 16 shades (steps of 17), so round the fresh picture the same way and allow one step.
   const same = fresh.image.data.every((value, i) => Math.abs(17 * Math.round(value / 17) - stored.data[i]) <= 17);

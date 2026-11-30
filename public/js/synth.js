@@ -619,11 +619,18 @@ export function synthesize(id, { seed = 1, duration = 4, engine: engineId = null
   return normalize(throughPhone ? phoneMicrophone(sound, r) : sound);
 }
 
-/** A listening example of a fault, on the person's engine if we know it. */
-export function simulatedTake(id, engine = null) {
+/** The engine a listening example plays on: the person's engine if we know it, or an inline 4. */
+export function exampleEngine(id, engine = null) {
   const onlyDiesel = id === 'diesel-injector-knock';
-  const chosen = onlyDiesel && !engineById(engine)?.diesel ? 'diesel4' : engine ?? 'i4';
-  return synthesize(id, { seed: 11, duration: 4, engine: chosen, throughPhone: false });
+  return onlyDiesel && !engineById(engine)?.diesel ? 'diesel4' : engine ?? 'i4';
+}
+
+/**
+ * A listening example of a fault. The sound database's picture of each fault is drawn from this
+ * same take on the default engine, so the bars on screen are the sound you hear.
+ */
+export function simulatedTake(id, engine = null) {
+  return synthesize(id, { seed: 11, duration: 4, engine: exampleEngine(id, engine), throughPhone: false });
 }
 
 /** Roughens a clean sound the way a phone microphone would: other noise, uneven tone, lower level. */

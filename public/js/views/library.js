@@ -106,7 +106,16 @@ export function renderLibrary(main) {
 
   render();
   databaseReady.then(() => { if (main.contains(list)) render(); }).catch(() => {});
-  return () => stopAllPlayback();
+
+  const leave = () => stopAllPlayback();
+  // Switching prices or fault codes redraws the rows in place, so the search and filter stay.
+  const mechanicButton = $('[data-action="toggle-mechanic"]', main);
+  leave.refresh = () => {
+    mechanicButton.setAttribute('aria-pressed', String(state.mechanicMode));
+    mechanicButton.textContent = state.mechanicMode ? 'Hide fault codes' : 'Show fault codes for mechanics';
+    render();
+  };
+  return leave;
 }
 
 export function renderFault(main, id) {

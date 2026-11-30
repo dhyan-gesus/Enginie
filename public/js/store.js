@@ -14,6 +14,8 @@ function openDatabase() {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
+  // If it failed, let the next attempt try again rather than fail for the rest of the visit.
+  opening.catch(() => { opening = null; });
   return opening;
 }
 

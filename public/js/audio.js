@@ -3,6 +3,10 @@
 import { resample, SAMPLE_RATE } from './features.js';
 
 export const MAX_FILE_SECONDS = 15;
+// Bigger videos aren't decoded in one go, because a phone could run out of memory doing it.
+const BIG_VIDEO_BYTES = 40 * 1024 * 1024;
+// Audio files this big would freeze or crash a phone. Even an hour-long voice memo is far smaller.
+const BIG_AUDIO_BYTES = 200 * 1024 * 1024;
 
 // The capture code is built into the page rather than fetched when recording starts, so the
 // microphone keeps working even if the connection or the server has gone away.
@@ -221,17 +225,27 @@ async function soundFromVideo(file, context) {
   }
 }
 
-/** Reads a recording, or the sound from a video, as mono samples at SAMPLE_RATE. */
+/**
+ * Reads a recording, or the sound from a video, as mono samples at SAMPLE_RATE. Big videos skip
+ * the one-go decode, which would hold the whole file and all of its sound in memory, and are
+ * listened to for MAX_FILE_SECONDS instead.
+ */
 export async function decodeFile(file) {
+  const video = isVideo(file);
+  if (!video && file.size > BIG_AUDIO_BYTES) throw named('TooLarge', 'This file is too big to read here');
   const context = new AudioContext();
   try {
     let decoded;
-    try {
-      // Browsers decode the sound inside most phone videos (MP4, MOV, WebM) the same way as audio.
-      decoded = await context.decodeAudioData(await file.arrayBuffer());
-    } catch (error) {
-      if (!isVideo(file)) throw error;
+    if (video && file.size > BIG_VIDEO_BYTES) {
       decoded = await soundFromVideo(file, context);
+    } else {
+      try {
+        // Browsers decode the sound inside most phone videos (MP4, MOV, WebM) the same way as audio.
+        decoded = await context.decodeAudioData(await file.arrayBuffer());
+      } catch (error) {
+        if (!video) throw error;
+        decoded = await soundFromVideo(file, context);
+      }
     }
     const length = Math.min(decoded.length, Math.floor(MAX_FILE_SECONDS * decoded.sampleRate));
     const mono = new Float32Array(length);
@@ -247,12 +261,19 @@ export async function decodeFile(file) {
 
 let playbackContext = null;
 let currentSource = null;
+// Counts play and stop requests, so a play that's overtaken while audio is starting never begins.
+let request = 0;
 
-/** Plays samples, replacing anything already playing. onEnded fires only if it plays to the end. */
+/**
+ * Plays samples, replacing anything already playing. Resolves to whether it started: false if
+ * another play or a stop came first. onEnded fires only if it plays to the end.
+ */
 export async function play(samples, onEnded) {
   stopPlayback();
+  const mine = request;
   playbackContext ??= new AudioContext();
   await playbackContext.resume();
+  if (mine !== request) return false;
 
   let peak = 0;
   for (let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]));
@@ -272,9 +293,11 @@ export async function play(samples, onEnded) {
   };
   source.start();
   currentSource = source;
+  return true;
 }
 
 export function stopPlayback() {
+  request++;
   if (!currentSource) return;
   currentSource.onended = null;
   try {

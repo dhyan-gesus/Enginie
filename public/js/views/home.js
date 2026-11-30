@@ -12,7 +12,7 @@ import {
   $, $$, databaseReady, engineOptions, escapeHtml, faultOptions, readPreference, realReferences,
   saveRecording, state, stopAllPlayback, togglePlayback, writePreference,
 } from '../shared.js';
-import { simulatedTake, synthesize } from '../synth.js';
+import { dependsOnEngine, exampleEngine, simulatedTake, synthesize } from '../synth.js';
 import { focusTicket, stampHtml, ticketHtml, wireTicket } from './ticket.js';
 
 const RECORD_SECONDS = 8;
@@ -74,7 +74,7 @@ function micHelp(error, deviceLabel) {
       title: 'No sound is reaching the site',
       steps: [
         `It’s listening with ${deviceLabel || 'your default microphone'}, but hearing silence. It may be muted or disconnected.`,
-        'Choose a different microphone from the list below, if there is one.',
+        'Choose a different microphone from the Microphone list above, if there is one.',
         'Check that your microphone isn’t muted in your computer’s sound settings, or by a switch on your headset.',
       ],
     },
@@ -362,7 +362,10 @@ export function renderHome(main) {
 
   function showExample() {
     const image = state.db?.faultImages.get(EXAMPLE_FAULT);
-    if (!image) return;
+    if (!image) {
+      el.caption.hidden = true;
+      return;
+    }
     showSound(el.scope, image, { seconds: image.seconds });
     el.caption.textContent = `Example: ${faultById(EXAMPLE_FAULT).name.toLowerCase()}`;
     el.caption.hidden = false;
@@ -660,9 +663,25 @@ export function renderHome(main) {
       </section>`;
   }
 
+  // The example display must be a picture of the very sound that plays. The database holds each
+  // fault on the default engine; on another engine the sound changes, so its picture is worked out
+  // here, once per fault and engine.
+  const exampleImages = new Map();
+  function exampleImage(id) {
+    const stored = state.db?.faultImages.get(id) ?? null;
+    const engine = session.answers.engine;
+    if (!engine || !dependsOnEngine(id) || exampleEngine(id, engine) === exampleEngine(id)) return stored;
+    const key = `${id}:${engine}`;
+    if (!exampleImages.has(key)) {
+      const print = analyze(simulatedTake(id, engine));
+      exampleImages.set(key, { ...print.image, seconds: print.seconds });
+    }
+    return exampleImages.get(key);
+  }
+
   function compareSection(fault) {
     const recording = session.recording;
-    const image = state.db?.faultImages.get(fault.id);
+    const image = exampleImage(fault.id);
     const engine = engineById(session.answers.engine);
     const onEngine = engine && !fault.onlyDiesel ? `, on your ${escapeHtml(engine.name)} engine type` : '';
     return `
@@ -770,7 +789,7 @@ export function renderHome(main) {
       showSound(yours, session.recording.print.image, { compact: true, seconds: session.recording.print.seconds });
     }
     const theirs = $('#print-theirs', el.result);
-    const image = state.db.faultImages.get(fault.id);
+    const image = exampleImage(fault.id);
     if (theirs && image) showSound(theirs, image, { compact: true, seconds: image.seconds });
 
     if (moveFocus) {
@@ -831,9 +850,11 @@ export function renderHome(main) {
     try {
       const { samples, trimmed } = await decodeFile(file);
       await useSamples(samples, { source: 'file', trimmed });
-    } catch {
+    } catch (error) {
       setPhase('idle');
-      setStatus(`“${file.name}” couldn’t be read. Try a voice note, an audio file such as MP3 or M4A, or a video from your phone.`, true);
+      setStatus(error?.name === 'TooLarge'
+        ? `“${file.name}” is too big to read here. Trim it to the part with the noise, or record a short clip.`
+        : `“${file.name}” couldn’t be read. Try a voice note, an audio file such as MP3 or M4A, or a video from your phone.`, true);
     }
   }
 
@@ -843,17 +864,28 @@ export function renderHome(main) {
     if (file) useFile(file);
   });
 
+  // A file can be dropped anywhere on this page, not only on the box, so a near miss still works.
   const dropZone = $('#drop-zone', main);
-  dropZone.addEventListener('dragover', (event) => {
-    event.preventDefault();
-    dropZone.classList.add('is-over');
-  });
+  dropZone.addEventListener('dragover', () => dropZone.classList.add('is-over'));
   dropZone.addEventListener('dragleave', () => dropZone.classList.remove('is-over'));
-  dropZone.addEventListener('drop', (event) => {
+  // <main> stays when the page changes, so these come off again in the cleanup below.
+  const onDragOver = (event) => {
+    if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+  };
+  const onDrop = (event) => {
+    const file = event.dataTransfer?.files[0];
+    if (!file) return;
     event.preventDefault();
     dropZone.classList.remove('is-over');
-    const file = event.dataTransfer.files[0];
-    if (file && phase === 'idle') useFile(file);
+    if (phase !== 'idle') return;
+    if (!dropZone.contains(event.target)) $('#recorder', main).scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+    useFile(file);
+  };
+  main.addEventListener('dragover', onDragOver);
+  main.addEventListener('drop', onDrop);
+  cleanups.push(() => {
+    main.removeEventListener('dragover', onDragOver);
+    main.removeEventListener('drop', onDrop);
   });
 
   $('#show-results', main).addEventListener('click', async () => {
@@ -900,13 +932,14 @@ export function renderHome(main) {
     if (started) view?.playhead(samples.length / SAMPLE_RATE);
   });
 
-  main.addEventListener('click', (event) => {
+  const onGo = (event) => {
     const go = event.target.closest('[data-go]');
     if (go) $(`#${go.dataset.go}`, main).scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
-  });
+  };
+  main.addEventListener('click', onGo);
+  cleanups.push(() => main.removeEventListener('click', onGo));
 
   setPhase('idle');
-  setTimer();
   setStatus('');
   restoreAnswers();
 
@@ -923,7 +956,7 @@ export function renderHome(main) {
     if (main.contains(el.status)) setStatus('Part of the site didn’t load, but you can still record. Reload the page when you’re back online.', true);
   });
 
-  return () => {
+  const leave = () => {
     if (recorder) {
       stopMeters();
       recorder.stop().catch(() => {});
@@ -933,4 +966,10 @@ export function renderHome(main) {
     hideReadout();
     cleanups.forEach((cleanup) => cleanup());
   };
+  // Switching prices or mechanic details only changes the results, so redraw just those. Redrawing
+  // the whole page would throw away a recording in progress.
+  leave.refresh = () => {
+    if (session.showResults && state.db) renderResults();
+  };
+  return leave;
 }

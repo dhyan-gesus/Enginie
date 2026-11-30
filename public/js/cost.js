@@ -104,10 +104,13 @@ export const money = (value) => `${current.symbol}${current.format.format(Math.r
 export const moneyRange = ({ low, high }, { start = false } = {}) =>
   Math.round(low) > 0 ? `${money(low)} to ${money(high)}` : `${start ? 'Up' : 'up'} to ${money(high)}`;
 
-/** Rewrites "$40 to $90" in fault tips into the current region's money. */
+/**
+ * Rewrites "$40 to $90" in fault tips into the current region's money. A comma only counts as part
+ * of the number when three digits follow it, so "$25, can" keeps its comma.
+ */
 export const localizePrices = (text) => (current.partsPerDollar === 1 && current.symbol === '$'
   ? text
-  : text.replace(/\$(\d[\d,]*)/g, (_, amount) => money(localPrice(Number(amount.replace(/,/g, ''))))));
+  : text.replace(/\$(\d{1,3}(?:,\d{3})+|\d+)/g, (_, amount) => money(localPrice(Number(amount.replace(/,/g, ''))))));
 
 /** Compares a quote with the typical range, for the quote checker. */
 export function judgeQuote(fault, quote, rate = laborRate()) {
