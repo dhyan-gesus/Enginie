@@ -17,6 +17,7 @@ export const SOUND_WORDS = {
   puff: 'Puffing or chuffing',
   creak: 'Creak or squeak',
   whistle: 'Whistle',
+  gurgle: 'Gurgling or sloshing',
 };
 
 export const CONTEXTS = {
@@ -29,6 +30,7 @@ export const CONTEXTS = {
   turning: 'turning',
   bumps: 'going over bumps',
   shifting: 'shifting gear or into drive',
+  clutch: 'pressing the clutch pedal',
   ac: 'the A/C or fan is on',
   shutdown: 'after switching off',
 };
