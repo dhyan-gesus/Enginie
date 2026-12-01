@@ -26,12 +26,14 @@ export const CONTEXTS = {
   idling: 'idling',
   accelerating: 'speeding up',
   cruising: 'cruising',
+  liftoff: 'easing off the accelerator',
   braking: 'braking',
   turning: 'turning',
   bumps: 'going over bumps',
   shifting: 'shifting gear or into drive',
   clutch: 'pressing the clutch pedal',
   ac: 'the A/C or fan is on',
+  windows: 'using the windows or wipers',
   shutdown: 'after switching off',
 };
 
