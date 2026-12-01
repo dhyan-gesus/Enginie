@@ -285,6 +285,19 @@ const RECIPES = {
     return mix(mix(out, hiss), whistle, 0.1);
   },
 
+  // A cold start: the engine catches, and the dry cam phaser buzzes for a second or so until oil reaches it.
+  'vvt-rattle': (n, r, engine, rpm) => {
+    const fast = rpm * 1.25;
+    const start = r.range(0.2, 0.35);
+    const length = r.range(1.2, 1.8);
+    const out = engineRun(n, r, engine, { rpm: fast, level: 0.65 });
+    shape(out, (t) => (t < start ? 0 : Math.min(1, (t - start) / 0.08)));
+    const rattle = new Float32Array(n);
+    clickTrain(rattle, r, order(fast, 0.5) * r.range(6, 10), 0.4, { hz: r.range(1500, 3500), decay: 0.003, amp: 0.6, noisy: 0.6 });
+    shape(rattle, (t) => (t < start ? 0 : Math.max(0, 1 - (t - start) / length) ** 0.7));
+    return mix(out, rattle);
+  },
+
   // Exhaust
 
   'exhaust-leak': (n, r, engine, rpm) => {
@@ -329,6 +342,32 @@ const RECIPES = {
       if (bounce < n) addClick(out, bounce, { ...clunk, amp: 0.5 }, r);
     });
     return out;
+  },
+
+  // Revs, then lifting off: the engine note drops and the exhaust pops and crackles for a moment.
+  'exhaust-popping': (n, r, engine) => {
+    const out = engineRun(n, r, engine, { rpm: r.range(2500, 3200), level: 0.7 });
+    const lift = r.range(1, 1.4);
+    shape(out, (t) => (t < lift ? 1 : 0.4));
+    const pop = { hz: r.range(80, 200), decay: 0.02, amp: 1.2, noisy: 0.7 };
+    everyBeat(n, r, r.range(5, 9), 0.8, (at) => {
+      const t = at / SAMPLE_RATE;
+      const size = r.range(0.4, 1);
+      if (t > lift && t < lift + 1.8 && r.next() < 0.7) addClick(out, at, { ...pop, amp: pop.amp * size }, r);
+    });
+    return out;
+  },
+
+  // Gas blowing through cracked braid, pulsing with each firing, and the loose braid buzzing.
+  'flex-pipe': (n, r, engine, rpm) => {
+    const fast = rpm * 1.6;
+    const out = engineRun(n, r, engine, { rpm: fast, level: 0.6 });
+    const blow = noiseBand(n, r, 'bandpass', r.range(600, 1600), 0.5, 0.3);
+    const firing = order(fast, engine.cylinders / 2);
+    shape(blow, (t) => 0.4 + 0.6 * smoothGate(t, firing, 0.5));
+    const braid = new Float32Array(n);
+    clickTrain(braid, r, r.range(15, 25), 0.5, { hz: r.range(2000, 4000), decay: 0.002, amp: 0.2, noisy: 0.6 });
+    return mix(mix(out, blow), braid);
   },
 
   // Belts and accessories
@@ -414,6 +453,17 @@ const RECIPES = {
     return clickTrain(out, r, turnHz, 0.05, { hz: r.range(2500, 4500), decay: 0.0015, amp: 0.25, noisy: 0.5 });
   },
 
+  // A seized fan clutch: a jet-like rush with a blade tone, swelling as the engine is revved and falling back.
+  'fan-clutch-roar': (n, r, engine) => {
+    const out = engineRun(n, r, engine, { rpm: r.range(1800, 2400), level: 0.5 });
+    const rev = (t) => 0.3 + 0.7 * Math.min(1, Math.max(0, (t - 0.6) / 1.4)) * (t < 3.2 ? 1 : Math.max(0, 1 - (t - 3.2) / 0.8));
+    const roar = noiseBand(n, r, 'bandpass', r.range(500, 900), 0.4, 0.35);
+    const blades = tone(n, r, { hz: r.range(120, 200), partials: [1, 0.5, 0.3], sweep: 0.3 });
+    shape(roar, rev);
+    shape(blades, rev);
+    return mix(mix(out, roar), blades, 0.08);
+  },
+
   // Starting system
 
   'starter-clicking': (n, r) => {
@@ -457,6 +507,15 @@ const RECIPES = {
     shape(gears, load);
     shape(heave, (t) => (t < start ? 0 : (0.5 + 0.5 * Math.sin(TAU * strokeHz * (t - start) + Math.PI)) ** 2));
     return mix(mix(mix(noiseBand(n, r, 'lowpass', 300, 0.7, 0.02), motor, 0.25), gears), heave);
+  },
+
+  // The engine runs, but the starter is still spinning with it: a high whine and a grinding edge.
+  'starter-stays-engaged': (n, r, engine, rpm) => {
+    const out = engineRun(n, r, engine, { rpm, level: 0.6 });
+    const whine = tone(n, r, { hz: r.range(1500, 3000), partials: [1, 0.35, 0.15], wobbleHz: r.range(4, 9), wobble: 0.015 });
+    const grind = noiseBand(n, r, 'bandpass', r.range(1500, 3500), 1, 0.12);
+    shape(grind, (t) => 0.6 + 0.4 * Math.sin(TAU * 13 * t));
+    return mix(mix(out, whine, 0.12), grind);
   },
 
   // Brakes
@@ -534,6 +593,30 @@ const RECIPES = {
     shape(scrape, (t) => smoothGate(t, wheelHz, 0.3));
     shape(ring, (t) => smoothGate(t, wheelHz, 0.2));
     return mix(mix(roadNoise(n, r, 0.1), scrape), ring, 0.03);
+  },
+
+  // Loose pads clatter on a rough road, then go quiet when the brake is touched.
+  'brake-pad-rattle': (n, r) => {
+    const out = roadNoise(n, r, 0.12);
+    const press = r.range(2.4, 2.8);
+    const rattle = { hz: r.range(1200, 2800), decay: 0.003, amp: 0.45, noisy: 0.5 };
+    everyBeat(n, r, r.range(10, 18), 0.8, (at) => {
+      const size = r.range(0.3, 1);
+      if (at / SAMPLE_RATE < press) addClick(out, at, { ...rattle, amp: rattle.amp * size }, r);
+    });
+    return out;
+  },
+
+  // Braking: the shoes groan in the drum, swelling once a wheel turn, with a dry scrape over it.
+  'rear-drum-brakes': (n, r) => {
+    const wheelHz = r.range(4, 7);
+    const brake = r.range(0.3, 0.6);
+    const on = (t) => (t < brake ? 0 : Math.min(1, (t - brake) / 0.25));
+    const groan = noiseBand(n, r, 'bandpass', r.range(250, 600), 1.2, 0.25);
+    const scrape = noiseBand(n, r, 'bandpass', r.range(1200, 2400), 0.8, 0.12);
+    shape(groan, (t) => on(t) * (0.6 + 0.4 * Math.sin(TAU * wheelHz * (t - 0.05 * t * t))));
+    shape(scrape, on);
+    return mix(mix(roadNoise(n, r, 0.08), groan), scrape);
   },
 
   // Wheels and suspension
@@ -672,6 +755,37 @@ const RECIPES = {
       }
     });
     return out;
+  },
+
+  // A flat tire: a heavy thump and a flap of rubber on every turn, over a loud rumble.
+  'flat-tire': (n, r) => {
+    const out = roadNoise(n, r, 0.18);
+    const thump = { hz: r.range(50, 110), decay: 0.04, amp: 1, noisy: 0.3 };
+    const flap = { hz: r.range(300, 700), decay: 0.01, amp: 0.35, noisy: 0.6 };
+    everyBeat(n, r, r.range(4, 7), 0.04, (at) => {
+      addClick(out, at, thump, r);
+      addClick(out, Math.min(n - 1, at + Math.floor(0.02 * SAMPLE_RATE)), flap, r);
+    });
+    return out;
+  },
+
+  // A lump in the tread: one thump per turn, with a low wobble in time with it.
+  'tire-separation': (n, r) => {
+    const wheelHz = r.range(7, 11);
+    const out = roadNoise(n, r, 0.1);
+    everyBeat(n, r, wheelHz, 0.02, (at) => addClick(out, at, { hz: r.range(60, 130), decay: 0.03, amp: 0.9, noisy: 0.25 }, r));
+    const wobble = noiseBand(n, r, 'lowpass', 120, 0.7, 0.2);
+    shape(wobble, (t) => 0.5 + 0.5 * Math.sin(TAU * wheelHz * t));
+    return mix(out, wobble);
+  },
+
+  // After a bump the body bounces a few times, and the dry bushes squeak on each bounce.
+  'leaf-spring-squeak': (n, r) => {
+    const out = roadNoise(n, r, 0.08);
+    const bounce = r.range(1.2, 1.7);
+    const squeak = tone(n, r, { hz: r.range(600, 1400), partials: [1, 0.5, 0.3], wobbleHz: r.range(20, 35), wobble: 0.05 });
+    shape(squeak, (t) => smoothGate(t, bounce, 0.35) * Math.exp(-t / 3));
+    return mix(out, squeak, 0.25);
   },
 
   // Transmission and axle
@@ -864,6 +978,28 @@ const RECIPES = {
     return mix(mix(out, chatter), squeak, 0.06);
   },
 
+  // The indicator's tick and tock, about twice as fast as normal.
+  'indicator-fast': (n, r) => {
+    const out = noiseBand(n, r, 'lowpass', 400, 0.7, 0.02);
+    const rate = r.range(2.6, 3.2);
+    const tick = { hz: r.range(2500, 4000), decay: 0.003, amp: 0.8, noisy: 0.3 };
+    const tock = { hz: r.range(1500, 2500), decay: 0.003, amp: 0.6, noisy: 0.3 };
+    everyBeat(n, r, rate, 0.01, (at) => {
+      addClick(out, at, tick, r);
+      const off = at + Math.floor((0.5 / rate) * SAMPLE_RATE);
+      if (off < n) addClick(out, off, tock, r);
+    });
+    return out;
+  },
+
+  // The fan on high, straining through a packed filter: a rush with a thin whistle on top.
+  'cabin-filter': (n, r) => {
+    const rush = noiseBand(n, r, 'bandpass', r.range(500, 1100), 0.5, 0.22);
+    const whistle = tone(n, r, { hz: r.range(1200, 2600), partials: [1, 0.2], wobbleHz: r.range(0.5, 1.5), wobble: 0.01 });
+    const motor = tone(n, r, { hz: r.range(150, 260), partials: [1, 0.5], wobbleHz: 0.4, wobble: 0.004 });
+    return mix(mix(rush, whistle, 0.07), motor, 0.03);
+  },
+
   // Normal sounds
 
   'hot-exhaust-ticking': (n, r) => {
@@ -934,6 +1070,50 @@ const RECIPES = {
     shape(slosh, (t) => (t < stop ? 0 : Math.exp(-(t - stop) / 1.2) * (0.5 + 0.5 * Math.sin(TAU * waveHz * (t - stop))) ** 2));
     return mix(out, slosh);
   },
+  // Reversing: straight-cut gears sing, rising as the car picks up speed.
+  'reverse-gear-whine': (n, r, engine, rpm) => {
+    const out = engineRun(n, r, engine, { rpm: rpm * 1.3, level: 0.55 });
+    const whine = tone(n, r, { hz: r.range(500, 900), partials: [1, 0.4, 0.2], sweep: 0.35, wobbleHz: 0.6, wobble: 0.005 });
+    shape(whine, (t) => Math.min(1, t / 0.6));
+    return mix(out, whine, 0.12);
+  },
+
+  // One click as the compressor clutch pulls in, and the engine note dips slightly under the load.
+  'ac-clutch-click': (n, r, engine, rpm) => {
+    const out = engineRun(n, r, engine, { rpm, level: 0.55 });
+    const at = Math.floor(r.range(1.2, 1.8) * SAMPLE_RATE);
+    shape(out, (t) => (t * SAMPLE_RATE > at ? 0.92 : 1));
+    addClick(out, at, { hz: r.range(1500, 3000), decay: 0.006, amp: 1.2, noisy: 0.35 }, r);
+    addClick(out, Math.min(n - 1, at + Math.floor(0.004 * SAMPLE_RATE)), { hz: r.range(400, 800), decay: 0.01, amp: 0.6, noisy: 0.2 }, r);
+    return out;
+  },
+
+  // Key on, engine off: the pump in the tank hums for two or three seconds and stops.
+  'fuel-pump-prime': (n, r) => {
+    const out = noiseBand(n, r, 'lowpass', 300, 0.7, 0.01);
+    const from = r.range(0.3, 0.5);
+    const to = from + r.range(2, 2.6);
+    const on = (t) => (t < from || t > to ? 0 : Math.min(1, (t - from) / 0.05, (to - t) / 0.15));
+    const pump = tone(n, r, { hz: r.range(140, 260), partials: [1, 0.6, 0.4, 0.3, 0.2], wobbleHz: r.range(6, 12), wobble: 0.01 });
+    const whine = tone(n, r, { hz: r.range(1500, 3000), wobbleHz: 3, wobble: 0.004 });
+    shape(pump, on);
+    shape(whine, on);
+    return mix(mix(out, pump, 0.12), whine, 0.02);
+  },
+
+  // Switched off: refrigerant hisses through the valve as the pressures even out, with a gurgle or two.
+  'ac-hiss-off': (n, r) => {
+    const out = noiseBand(n, r, 'lowpass', 300, 0.7, 0.008);
+    const stop = r.range(0.3, 0.5);
+    const hiss = noiseBand(n, r, 'bandpass', r.range(3000, 6000), 0.5, 0.25);
+    shape(hiss, (t) => (t < stop ? 0 : Math.min(1, (t - stop) / 0.1) * Math.exp(-(t - stop) / 1.8)));
+    const gulp = { hz: r.range(300, 600), decay: 0.02, amp: 0.15, noisy: 0.1 };
+    everyBeat(n, r, r.range(3, 6), 0.8, (at) => {
+      const t = at / SAMPLE_RATE;
+      if (t > stop + 0.3 && t < stop + 1.5) addClick(out, at, gulp, r);
+    });
+    return mix(out, hiss);
+  },
 };
 
 export const hasSound = (id) => id in RECIPES;
@@ -947,6 +1127,8 @@ const ENGINE_INDEPENDENT = new Set([
   'steering-rack-knock', 'nail-in-tire', 'air-in-coolant', 'rusty-brakes', 'radiator-fan', 'slow-crank',
   'warped-discs', 'sticking-caliper', 'dust-shield', 'sway-bar-link', 'worn-shocks', 'broken-spring',
   'wheel-cover-rattle', 'clutch-pedal-squeak', 'window-regulator', 'wiper-chatter', 'fuel-slosh',
+  'brake-pad-rattle', 'rear-drum-brakes', 'flat-tire', 'tire-separation', 'leaf-spring-squeak', 'indicator-fast',
+  'cabin-filter', 'fuel-pump-prime', 'ac-hiss-off',
 ]);
 export const dependsOnEngine = (id) => !ENGINE_INDEPENDENT.has(id);
 

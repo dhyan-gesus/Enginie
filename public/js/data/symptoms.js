@@ -31,6 +31,7 @@ export const CONTEXTS = {
   turning: 'turning',
   bumps: 'going over bumps',
   shifting: 'shifting gear or into drive',
+  reversing: 'reversing',
   clutch: 'pressing the clutch pedal',
   ac: 'the A/C or fan is on',
   windows: 'using the windows or wipers',
