@@ -66,7 +66,7 @@ const WEIGHTS = { words: 3, contexts: 2, follows: 2, where: 1 };
 // A gentle tie-break towards what's seen most in real workshops, most common first.
 const COMMON_FIRST = [
   'worn-brake-pads', 'starter-clicking', 'slipping-belt', 'engine-misfire', 'healthy-engine',
-  'wheel-bearing', 'suspension-clunk', 'exhaust-leak', 'lifter-tick', 'tire-cupping',
+  'wheel-bearing', 'suspension-clunk', 'exhaust-leak', 'low-oil', 'lifter-tick', 'tire-cupping',
   'cv-joint', 'heat-shield-rattle', 'brake-grinding', 'vacuum-leak', 'power-steering-whine',
 ];
 

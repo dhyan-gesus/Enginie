@@ -34,7 +34,7 @@ export const CONTEXTS = {
   reversing: 'reversing',
   clutch: 'pressing the clutch pedal',
   ac: 'the A/C or fan is on',
-  windows: 'using the windows or wipers',
+  windows: 'using the doors, windows or wipers',
   shutdown: 'after switching off',
 };
 

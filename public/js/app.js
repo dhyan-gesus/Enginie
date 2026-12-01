@@ -20,7 +20,7 @@ const ROUTES = [
   { match: /^#\/fault\/([\w-]+)$/, title: 'Fault: Enginie', nav: 'faults', render: (id) => renderFault(main, id) },
   { match: /^#\/engines$/, title: 'Why engines sound different: Enginie', nav: 'engines', render: () => renderEngines(main) },
   { match: /^#\/help(?:\/([\w-]+))?$/, title: 'Dealing with the shop: Enginie', nav: 'help', render: (section) => renderHelp(main, section) },
-  { match: /^#\/about$/, title: 'How far you can trust this: Enginie', nav: 'about', render: () => renderAbout(main) },
+  { match: /^#\/about$/, title: 'About Enginie', nav: 'about', render: () => renderAbout(main) },
 ];
 
 function route() {
