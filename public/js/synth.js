@@ -343,6 +343,45 @@ const RECIPES = {
     return mix(out, whine, 0.08);
   },
 
+  // The idle drifts up and back down every second or two, as if someone were blipping the throttle.
+  'hunting-idle': (n, r, engine, rpm) => {
+    const low = engineRun(n, r, engine, { rpm, level: 0.8 });
+    const high = engineRun(n, r, engine, { rpm: rpm * 1.35, level: 0.9 });
+    const rate = r.range(0.5, 0.8);
+    const up = (t) => 0.5 + 0.5 * Math.sin(TAU * rate * t);
+    shape(low, (t) => 1 - up(t));
+    shape(high, up);
+    return mix(low, high);
+  },
+
+  // One cylinder's gas escaping past the plug: a sharp puff on every firing of that cylinder.
+  'loose-spark-plug': (n, r, engine, rpm) => {
+    const out = engineRun(n, r, engine, { rpm: rpm * 1.3, level: 0.6 });
+    const puff = { hz: r.range(1500, 3500), decay: 0.004, amp: 0.6, noisy: 0.8 };
+    everyBeat(n, r, order(rpm * 1.3, 0.5), 0.03, (at) => addClick(out, at, puff, r));
+    return out;
+  },
+
+  // Off boost, the loose wastegate flap chatters with the exhaust pulses.
+  'wastegate-rattle': (n, r, engine, rpm) => {
+    const out = engineRun(n, r, engine, { rpm, level: 0.6 });
+    everyBeat(n, r, order(rpm, engine.cylinders / 2), 0.2, (at) => {
+      addClick(out, at, { hz: r.range(1500, 3500), decay: 0.002, amp: r.range(0.2, 0.45), noisy: 0.5 }, r);
+    });
+    return out;
+  },
+
+  // Accelerating: the engine strains through a blocked filter with a sucking rush and a faint whistle.
+  'air-filter': (n, r, engine, rpm) => {
+    const out = engineRun(n, r, engine, { rpm: rpm * 2.2, level: 0.7 });
+    const pull = (t) => Math.min(1, 0.3 + t / 2);
+    const rush = noiseBand(n, r, 'bandpass', r.range(400, 900), 0.5, 0.25);
+    const whistle = tone(n, r, { hz: r.range(1500, 2500), partials: [1, 0.2], sweep: 0.2 });
+    shape(rush, pull);
+    shape(whistle, pull);
+    return mix(mix(out, rush), whistle, 0.05);
+  },
+
   // Exhaust
 
   'exhaust-leak': (n, r, engine, rpm) => {
@@ -413,6 +452,22 @@ const RECIPES = {
     const braid = new Float32Array(n);
     clickTrain(braid, r, r.range(15, 25), 0.5, { hz: r.range(2000, 4000), decay: 0.002, amp: 0.2, noisy: 0.6 });
     return mix(mix(out, blow), braid);
+  },
+
+  // Cruising in a high gear: a low boom at the firing rate fills the cabin.
+  'exhaust-drone': (n, r, engine, rpm) => {
+    const cruise = rpm * 2.4;
+    const out = engineRun(n, r, engine, { rpm: cruise, level: 0.5 });
+    const boom = tone(n, r, { hz: order(cruise, engine.cylinders / 2), partials: [1, 0.3], wobbleHz: 0.3, wobble: 0.01 });
+    return mix(mix(out, boom, 0.3), roadNoise(n, r, 0.1));
+  },
+
+  // The engine is choked: a rushing hiss under the car that grows as the revs climb.
+  'clogged-catalytic': (n, r, engine, rpm) => {
+    const out = engineRun(n, r, engine, { rpm: rpm * 2, level: 0.5 });
+    const hiss = noiseBand(n, r, 'highpass', r.range(1800, 2800), 0.7, 0.15);
+    shape(hiss, (t) => 0.3 + 0.7 * Math.min(1, t / 3));
+    return mix(out, hiss);
   },
 
   // Belts and accessories
@@ -509,6 +564,14 @@ const RECIPES = {
     return mix(mix(out, roar), blades, 0.08);
   },
 
+  // With the A/C on and the system low: the compressor clutch clicks in and out every couple of seconds.
+  'low-refrigerant': (n, r) => {
+    const out = noiseBand(n, r, 'bandpass', r.range(400, 800), 0.5, 0.06);
+    const click = { hz: r.range(1500, 3000), decay: 0.005, amp: 0.9, noisy: 0.35 };
+    everyBeat(n, r, r.range(0.6, 0.9), 0.15, (at) => addClick(out, at, click, r));
+    return mix(out, noiseBand(n, r, 'bandpass', r.range(3000, 6000), 0.7, 0.03));
+  },
+
   // Starting system
 
   'starter-clicking': (n, r) => {
@@ -561,6 +624,13 @@ const RECIPES = {
     const grind = noiseBand(n, r, 'bandpass', r.range(1500, 3500), 1, 0.12);
     shape(grind, (t) => 0.6 + 0.4 * Math.sin(TAU * 13 * t));
     return mix(mix(out, whine, 0.12), grind);
+  },
+
+  // Over bumps, a loose battery thumps in its tray.
+  'loose-battery': (n, r) => {
+    const out = roadNoise(n, r, 0.1);
+    everyBeat(n, r, r.range(0.8, 1.4), 0.6, (at) => addClick(out, at, { hz: r.range(100, 300), decay: 0.02, amp: 0.7, noisy: 0.3 }, r));
+    return out;
   },
 
   // Brakes
@@ -680,6 +750,30 @@ const RECIPES = {
     shape(rub, (t) => 0.7 + 0.3 * Math.sin(TAU * wheelHz * t));
     const squeal = tone(n, r, { hz: r.range(2000, 4000), partials: [1, 0.2], wobbleHz: wheelHz, wobble: 0.004 });
     return mix(mix(roadNoise(n, r, 0.1), rub), squeal, 0.03);
+  },
+
+  // The brake pedal, pressed and released three times: a dry squeak each way.
+  'brake-pedal-squeak': (n, r) => {
+    const out = noiseBand(n, r, 'lowpass', 400, 0.7, 0.02);
+    const squeak = tone(n, r, { hz: r.range(800, 1600), partials: [1, 0.5, 0.25], wobbleHz: r.range(25, 40), wobble: 0.06 });
+    const press = r.range(0.4, 0.7);
+    const strokes = [press, press + r.range(1.2, 1.5), press + r.range(2.5, 2.9)];
+    const length = r.range(0.3, 0.45);
+    shape(squeak, (t) => {
+      for (const from of strokes) if (t > from && t < from + length) return Math.sin((Math.PI * (t - from)) / length);
+      return 0;
+    });
+    return mix(out, squeak, 0.25);
+  },
+
+  // A heavy clunk from the wheel as the brakes bite, and another as they let go.
+  'loose-caliper': (n, r) => {
+    const out = roadNoise(n, r, 0.08);
+    const clunk = { hz: r.range(100, 220), decay: 0.03, amp: 1, noisy: 0.3 };
+    const brake = r.range(0.6, 1);
+    addClick(out, Math.floor(brake * SAMPLE_RATE), clunk, r);
+    addClick(out, Math.floor((brake + r.range(1.8, 2.3)) * SAMPLE_RATE), { ...clunk, amp: 0.7 }, r);
+    return out;
   },
 
   // Wheels and suspension
@@ -870,6 +964,25 @@ const RECIPES = {
     return out;
   },
 
+  // At speed, a loose plastic tray flaps in the wind and scrapes the road now and then.
+  'loose-undertray': (n, r) => {
+    const out = roadNoise(n, r, 0.15);
+    const flap = burstEnvelope(n, r, r.range(8, 14), 0.5, 0.015);
+    const flutter = noiseBand(n, r, 'bandpass', r.range(300, 700), 0.6, 0.25);
+    for (let i = 0; i < n; i++) flutter[i] *= flap[i];
+    const scrape = noiseBand(n, r, 'bandpass', r.range(1500, 3500), 0.6, 0.15);
+    shape(scrape, (t) => smoothGate(t, r.range(0.4, 0.6), 0.25));
+    return mix(mix(out, flutter), scrape);
+  },
+
+  // Turning the wheel one way and back while parked: a dry creak on each turn.
+  'steering-column-creak': (n, r) => {
+    const out = noiseBand(n, r, 'lowpass', 400, 0.7, 0.015);
+    const creak = tone(n, r, { hz: r.range(400, 900), partials: [1, 0.5, 0.3], wobbleHz: r.range(15, 30), wobble: 0.07 });
+    shape(creak, (t) => smoothGate(t, r.range(0.45, 0.6), 0.55));
+    return mix(out, creak, 0.2);
+  },
+
   // Transmission and axle
 
   'transmission-whine': (n, r, engine) => {
@@ -1000,6 +1113,24 @@ const RECIPES = {
     const held = r.range(2.5, 3);
     shape(buzz, (t) => (t < held ? 1 : 0.05));
     return mix(out, buzz);
+  },
+
+  // A CVT pulling away: a smooth whine that climbs steadily, with no gear changes.
+  'cvt-whine': (n, r) => {
+    const out = roadNoise(n, r, 0.1);
+    const whine = tone(n, r, { hz: r.range(600, 1100), partials: [1, 0.4, 0.2], sweep: 0.6, wobbleHz: 0.5, wobble: 0.004 });
+    shape(whine, (t) => Math.min(1, 0.3 + t / 2));
+    return mix(out, whine, 0.12);
+  },
+
+  // A clunk as the car pulls away, then a rumble from the middle that pulses with the shaft.
+  'prop-shaft-bearing': (n, r) => {
+    const out = roadNoise(n, r, 0.1);
+    addClick(out, Math.floor(r.range(0.2, 0.4) * SAMPLE_RATE), { hz: r.range(80, 180), decay: 0.03, amp: 0.9, noisy: 0.3 }, r);
+    const rumble = noiseBand(n, r, 'lowpass', r.range(120, 200), 0.7, 0.3);
+    const shaftHz = r.range(20, 35);
+    shape(rumble, (t) => Math.min(1, t / 1.5) * (0.6 + 0.4 * Math.sin(TAU * shaftHz * t)));
+    return mix(out, rumble);
   },
 
   // Heating and cabin
@@ -1166,6 +1297,54 @@ const RECIPES = {
     return out;
   },
 
+  // Each bump makes a dry seat rail squeak.
+  'seat-squeak': (n, r) => {
+    const out = roadNoise(n, r, 0.08);
+    const squeak = tone(n, r, { hz: r.range(700, 1500), partials: [1, 0.4], wobbleHz: r.range(20, 35), wobble: 0.06 });
+    const bumps = burstEnvelope(n, r, r.range(0.8, 1.2), 0.4, 0.15);
+    for (let i = 0; i < n; i++) squeak[i] *= bumps[i];
+    return mix(out, squeak, 0.15);
+  },
+
+  // Overhead, the sunroof glass ticks and rattles in its frame over rough road.
+  'sunroof-rattle': (n, r) => {
+    const out = roadNoise(n, r, 0.1);
+    everyBeat(n, r, r.range(4, 8), 0.7, (at) => {
+      addClick(out, at, { hz: r.range(1500, 4000), decay: 0.003, amp: r.range(0.2, 0.5), noisy: 0.5 }, r);
+    });
+    return out;
+  },
+
+  // Braking, and the water trapped in the door surges forward and back.
+  'water-in-door': (n, r) => {
+    const out = roadNoise(n, r, 0.05);
+    const slosh = noiseBand(n, r, 'bandpass', r.range(150, 400), 0.9, 0.3);
+    const stop = r.range(0.5, 0.9);
+    const waveHz = r.range(2, 3);
+    shape(slosh, (t) => (t < stop ? 0 : Math.exp(-(t - stop) / 0.9) * (0.5 + 0.5 * Math.sin(TAU * waveHz * (t - stop))) ** 2));
+    return mix(out, slosh);
+  },
+
+  // Over bumps, the bonnet knocks on its catch.
+  'bonnet-rattle': (n, r) => {
+    const out = roadNoise(n, r, 0.1);
+    everyBeat(n, r, r.range(1.5, 2.5), 0.5, (at) => {
+      addClick(out, at, { hz: r.range(300, 900), decay: 0.008, amp: 0.6, noisy: 0.4 }, r);
+      const again = at + Math.floor(r.range(0.02, 0.04) * SAMPLE_RATE);
+      if (again < n) addClick(out, again, { hz: r.range(300, 900), decay: 0.006, amp: 0.3, noisy: 0.4 }, r);
+    });
+    return out;
+  },
+
+  // A loose bumper buzzes and chatters in the airflow.
+  'bumper-rattle': (n, r) => {
+    const out = roadNoise(n, r, 0.12);
+    const buzz = burstEnvelope(n, r, r.range(6, 12), 0.6, 0.01);
+    const plastic = noiseBand(n, r, 'bandpass', r.range(1000, 2500), 0.8, 0.2);
+    for (let i = 0; i < n; i++) plastic[i] *= buzz[i];
+    return mix(out, plastic);
+  },
+
   // Normal sounds
 
   'hot-exhaust-ticking': (n, r) => {
@@ -1317,6 +1496,106 @@ const RECIPES = {
     const out = engineRun(n, r, engine, { rpm: rpm * 1.45, level: 0.8 });
     return shape(out, (t) => 1 - 0.05 * t);
   },
+  // A hard stop on a wet road: the ABS pump buzzes and its valves chatter while the pedal pulses.
+  'abs-working': (n, r) => {
+    const out = roadNoise(n, r, 0.1);
+    const from = r.range(0.4, 0.7);
+    const to = from + r.range(1.6, 2.2);
+    const on = (t) => (t < from || t > to ? 0 : 1);
+    const pump = tone(n, r, { hz: r.range(100, 180), partials: [1, 0.7, 0.5, 0.35], wobbleHz: 14, wobble: 0.04 });
+    shape(pump, on);
+    mix(out, pump, 0.2);
+    everyBeat(n, r, r.range(12, 18), 0.1, (at) => {
+      if (on(at / SAMPLE_RATE)) addClick(out, at, { hz: r.range(1200, 2500), decay: 0.003, amp: 0.4, noisy: 0.4 }, r);
+    });
+    return out;
+  },
+
+  // Holding the wheel at full lock: the power steering pump groans until the wheel comes back.
+  'power-steering-full-lock': (n, r, engine, rpm) => {
+    const out = engineRun(n, r, engine, { rpm, level: 0.55 });
+    const groan = tone(n, r, { hz: r.range(300, 600), partials: [1, 0.6, 0.4, 0.2], wobbleHz: r.range(3, 7), wobble: 0.03 });
+    const from = r.range(0.8, 1.2);
+    const to = from + r.range(1.4, 1.8);
+    shape(groan, (t) => (t < from || t > to ? 0 : Math.min(1, (t - from) / 0.15, (to - t) / 0.15)));
+    return mix(out, groan, 0.12);
+  },
+
+  // Creeping round a painted car park floor: the tires squeal as they twist.
+  'tire-squeal-floors': (n, r) => {
+    const out = noiseBand(n, r, 'lowpass', 400, 0.7, 0.03);
+    const squeal = tone(n, r, { hz: r.range(800, 1600), partials: [1, 0.5, 0.3], wobbleHz: r.range(8, 14), wobble: 0.04 });
+    shape(squeal, (t) => smoothGate(t, r.range(0.5, 0.7), 0.6));
+    return mix(out, squeal, 0.15);
+  },
+
+  // A diesel regenerating its filter: the idle sits a little high and the fan rushes.
+  'dpf-regen': (n, r, engine, rpm) => {
+    const out = engineRun(n, r, engine, { rpm: rpm * 1.25, level: 0.7 });
+    return mix(out, noiseBand(n, r, 'bandpass', r.range(400, 900), 0.5, 0.2));
+  },
+
+  // A cold diesel: the usual combustion knock, louder until the engine warms up.
+  'diesel-cold-clatter': (n, r, engine, rpm) => {
+    const fast = rpm * 1.15;
+    const out = engineRun(n, r, engine, { rpm: fast, level: 0.8 });
+    const knock = new Float32Array(n);
+    clickTrain(knock, r, order(fast, engine.cylinders / 2), 0.04, { hz: r.range(1500, 2800), decay: 0.004, amp: 0.5, noisy: 0.6 });
+    return mix(out, knock);
+  },
+
+  // Accelerating on a turbo engine: a soft whistle rising with the boost, nothing more.
+  'turbo-whistle-normal': (n, r, engine, rpm) => {
+    const out = engineRun(n, r, engine, { rpm: rpm * 2, level: 0.7 });
+    const whistle = tone(n, r, { hz: r.range(3000, 5000), partials: [1, 0.1], sweep: 0.5 });
+    shape(whistle, (t) => Math.min(1, t / 2));
+    return mix(out, whistle, 0.025);
+  },
+
+  // Stopped at the lights in silence, then a short starter whirr and the engine runs again.
+  'stop-start': (n, r, engine, rpm) => {
+    const out = engineRun(n, r, engine, { rpm, level: 0.7 });
+    const restart = r.range(1.2, 1.6);
+    shape(out, (t) => (t < restart + 0.35 ? 0 : Math.min(1, (t - restart - 0.35) / 0.1)));
+    const whirr = tone(n, r, { hz: r.range(150, 250), partials: [1, 0.6, 0.4], wobbleHz: 9, wobble: 0.08 });
+    shape(whirr, (t) => (t < restart || t > restart + 0.4 ? 0 : 1));
+    return mix(mix(out, whirr, 0.3), noiseBand(n, r, 'lowpass', 300, 0.7, 0.01));
+  },
+
+  // Rolling backwards slowly and stopping: one short squeak from the brakes.
+  'reverse-brake-squeak': (n, r) => {
+    const out = roadNoise(n, r, 0.04);
+    const squeak = tone(n, r, { hz: r.range(1500, 3000), partials: [1, 0.3], wobbleHz: r.range(5, 10), wobble: 0.02 });
+    const at = r.range(1.4, 2);
+    const length = r.range(0.4, 0.7);
+    shape(squeak, (t) => (t < at || t > at + length ? 0 : Math.sin((Math.PI * (t - at)) / length)));
+    return mix(out, squeak, 0.1);
+  },
+
+  // Standing behind the car: the parking sensors' faint, fast ticking.
+  'parking-sensor-tick': (n, r) => clickTrain(
+    noiseBand(n, r, 'lowpass', 400, 0.7, 0.01),
+    r,
+    r.range(15, 25),
+    0.02,
+    { hz: r.range(3000, 6000), decay: 0.001, amp: 0.3, noisy: 0.3 },
+  ),
+
+  // Leaving park on a slope: one solid clunk as the car settles onto its brakes.
+  'park-pawl-clunk': (n, r) => {
+    const out = noiseBand(n, r, 'lowpass', 400, 0.7, 0.02);
+    addClick(out, Math.floor(r.range(1.2, 1.8) * SAMPLE_RATE), { hz: r.range(80, 160), decay: 0.04, amp: 1, noisy: 0.3 }, r);
+    return out;
+  },
+
+  // An electric car pulling away: a synthetic hum rising with speed, then fading out above town speed.
+  'ev-warning-hum': (n, r) => {
+    const out = roadNoise(n, r, 0.05);
+    shape(out, (t) => 0.4 + 0.6 * Math.min(1, t / 3));
+    const hum = tone(n, r, { hz: r.range(300, 500), partials: [1, 0.5, 0.33, 0.25], sweep: 0.5, wobbleHz: 0.8, wobble: 0.01 });
+    shape(hum, (t) => Math.min(1, t / 0.3) * Math.max(0, Math.min(1, (3.4 - t) / 0.8)));
+    return mix(out, hum, 0.12);
+  },
 };
 
 export const hasSound = (id) => id in RECIPES;
@@ -1333,7 +1612,10 @@ const ENGINE_INDEPENDENT = new Set([
   'brake-pad-rattle', 'rear-drum-brakes', 'flat-tire', 'tire-separation', 'leaf-spring-squeak', 'indicator-fast',
   'cabin-filter', 'fuel-pump-prime', 'ac-hiss-off', 'boiling-coolant', 'inner-cv-joint', 'eps-column-knock',
   'tie-rod-end', 'glazed-brake-pads', 'handbrake-drag', 'boot-rattle', 'door-lock-actuator', 'door-hinge-creak',
-  'wiper-linkage', 'road-noise', 'brake-pad-shift', 'amt-actuator',
+  'wiper-linkage', 'road-noise', 'brake-pad-shift', 'amt-actuator', 'low-refrigerant', 'loose-battery',
+  'brake-pedal-squeak', 'loose-caliper', 'loose-undertray', 'steering-column-creak', 'cvt-whine', 'prop-shaft-bearing',
+  'seat-squeak', 'sunroof-rattle', 'water-in-door', 'bonnet-rattle', 'bumper-rattle', 'abs-working', 'tire-squeal-floors',
+  'reverse-brake-squeak', 'parking-sensor-tick', 'park-pawl-clunk', 'ev-warning-hum',
 ]);
 export const dependsOnEngine = (id) => !ENGINE_INDEPENDENT.has(id);
 
@@ -1360,9 +1642,11 @@ export function synthesize(id, { seed = 1, duration = 4, engine: engineId = null
   return normalize(throughPhone ? phoneMicrophone(sound, r) : sound);
 }
 
+const DIESEL_EXAMPLES = new Set(['diesel-injector-knock', 'dpf-regen', 'diesel-cold-clatter']);
+
 /** The engine a listening example plays on: the person's engine if we know it, or an inline 4. */
 export function exampleEngine(id, engine = null) {
-  const onlyDiesel = id === 'diesel-injector-knock';
+  const onlyDiesel = DIESEL_EXAMPLES.has(id);
   return onlyDiesel && !engineById(engine)?.diesel ? 'diesel4' : engine ?? 'i4';
 }
 

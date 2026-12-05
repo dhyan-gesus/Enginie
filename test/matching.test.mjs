@@ -5,6 +5,7 @@ import { judgeQuote, localizePrices, money, setRegion, shopCost } from '../publi
 import { ENGINES } from '../public/js/data/engines.js';
 import { AREAS, faultById, FAULTS } from '../public/js/data/faults.js';
 import { CONTEXTS, FOLLOWS, LOCATIONS, SOUND_WORDS } from '../public/js/data/symptoms.js';
+import { VIDEOS } from '../public/js/data/videos.js';
 import { analyze, distance, resample, SAMPLE_RATE, similarity } from '../public/js/features.js';
 import { checkRecording, hearSound, parseDatabase, rankFaults, STRONG_FIT, symptomScore } from '../public/js/match.js';
 import { hasSound, simulatedTake, synthesize } from '../public/js/synth.js';
@@ -64,6 +65,17 @@ test('every fault is complete and uses valid answers', () => {
     fault.confusedWith.forEach(({ id }) => assert.ok(faultById(id), `${label}: unknown confusion ${id}`));
   }
   for (const engine of ENGINES) assert.ok(db.engineImages.get(engine.id), `${engine.id} has no picture`);
+});
+
+test('how-to videos belong to simple faults and look like YouTube videos', () => {
+  for (const [id, video] of Object.entries(VIDEOS)) {
+    const fault = faultById(id);
+    assert.ok(fault, `a video for an unknown fault: ${id}`);
+    assert.ok(['Easy', 'Easy to moderate'].includes(fault.diy), `${id} has a video but isn’t a simple fix`);
+    assert.match(video.id, /^[\w-]{11}$/, `${id} has a malformed video id`);
+    assert.ok(video.label && video.title && video.channel && video.search, `${id}’s video is missing details`);
+    assert.match(video.length, /^\d{1,2}:\d{2}$/, `${id}’s video length is malformed`);
+  }
 });
 
 test('every answer someone can pick leads to at least one fault', () => {

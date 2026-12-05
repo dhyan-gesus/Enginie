@@ -3,6 +3,7 @@
 
 import { diyCost, laborRate, localizePrices, money, moneyRange, partsCost, region, REGIONS, shopCost } from '../cost.js';
 import { faultById } from '../data/faults.js';
+import { videoFor } from '../data/videos.js';
 import { CONTEXTS, DRIVE_LABELS, URGENCY } from '../data/symptoms.js';
 import { $, escapeHtml, listWithOr, state } from '../shared.js';
 
@@ -148,6 +149,7 @@ export function ticketHtml(fault, {
           <p class="field-label">Can I do it myself?</p>
           <p class="typed-value">${escapeHtml(fault.diy ?? 'Nothing to do')}</p>
           <p>${escapeHtml(localizePrices(fault.diyNote ?? ''))}</p>
+          ${howToHtml(videoFor(fault.id))}
         </div>
       </section>
 
@@ -226,13 +228,54 @@ async function copyText(button, text) {
   setTimeout(() => { button.textContent = button.dataset.label; }, 2200);
 }
 
+/**
+ * A how-to video for simple fixes. It starts as a plain button, so nothing is fetched from YouTube
+ * until someone taps it; then the player loads in its place from youtube-nocookie.com.
+ */
+function howToHtml(video) {
+  if (!video) return '';
+  const more = `https://www.youtube.com/results?search_query=${encodeURIComponent(video.search)}`;
+  return `
+    <div class="howto">
+      <button class="howto-play" type="button" data-action="play-video" data-video="${escapeHtml(video.id)}" data-title="${escapeHtml(video.title)}">
+        <span class="howto-icon" aria-hidden="true"></span>
+        <span class="howto-text">
+          <strong>Watch how: ${escapeHtml(video.label)}</strong>
+          <span>${escapeHtml(video.channel)} · ${escapeHtml(video.length)} · plays from YouTube</span>
+        </span>
+      </button>
+      <a class="howto-more" href="${escapeHtml(more)}" target="_blank" rel="noopener">More videos on YouTube</a>
+    </div>`;
+}
+
+function playVideo(button) {
+  const box = button.closest('.howto');
+  if (!navigator.onLine) {
+    button.querySelector('.howto-text span').textContent = 'You’re offline. The video needs an internet connection.';
+    return;
+  }
+  const frame = document.createElement('div');
+  frame.className = 'howto-frame';
+  const player = document.createElement('iframe');
+  player.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(button.dataset.video)}?autoplay=1&rel=0&playsinline=1`;
+  player.title = button.dataset.title;
+  player.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+  player.allowFullscreen = true;
+  player.referrerPolicy = 'strict-origin-when-cross-origin';
+  frame.append(player);
+  button.replaceWith(frame);
+  box.classList.add('is-playing');
+}
+
 /** Connects a ticket's buttons. Returns a function that disconnects them. */
 export function wireTicket(root, fault) {
   const onClick = async (event) => {
     const button = event.target.closest('[data-action]');
     if (!button) return;
     const { action } = button.dataset;
-    if (action === 'copy-say') {
+    if (action === 'play-video') {
+      playVideo(button);
+    } else if (action === 'copy-say') {
       copyText(button, fault.tellMechanic);
     } else if (action === 'copy-summary') {
       copyText(button, summaryText(fault));

@@ -48,7 +48,7 @@ export function renderAbout(main) {
 
     <section class="help-section" data-reveal aria-labelledby="privacy-title">
       <h2 id="privacy-title">Your privacy</h2>
-      <p class="section-lede">Your recordings are analyzed on your own device, and nothing is uploaded. There are no accounts, ads or tracking. A recording you save stays in this browser until you delete it or clear your browser’s data.</p>
+      <p class="section-lede">Your recordings are analyzed on your own device, and nothing is uploaded. There are no accounts, ads or tracking. A recording you save stays in this browser until you delete it or clear your browser’s data. How-to videos load from YouTube only when you tap one.</p>
     </section>
 
     <section class="help-section" data-reveal aria-labelledby="sources-title">
