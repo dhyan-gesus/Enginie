@@ -992,6 +992,23 @@ input::placeholder { color: var(--ink); opacity: 0.6; font-weight: 400; }
 .field { padding: 14px 20px 18px; min-width: 0; }
 .field + .field { border-left: var(--rule); }
 .field > .field-label + * { margin-top: 6px; }
+
+/* A row whose two sides are very uneven (see balanceRows in ticket.js): its text runs down the first
+   column and on into the second, with the same rule between them, instead of leaving an empty box. */
+.ticket-row.is-flow {
+  display: block;
+  columns: 2;
+  column-gap: 0;
+  padding: 14px 0 18px;
+  /* The dividing line, drawn edge to edge like the other rows' (a column rule would stop at the padding). */
+  background: linear-gradient(var(--ink), var(--ink)) calc(50% + 1px) 0 / 2px 100% no-repeat;
+}
+.ticket-row.is-flow .field { padding: 0 20px; }
+.ticket-row.is-flow .field + .field { border-left: 0; margin-top: 22px; }
+.ticket-row.is-flow .field-label { break-after: avoid; }
+.ticket-row.is-flow :is(li, p, .say-this, .btn, .howto, .cost-chart) { break-inside: avoid; }
+/* Only lists carry on into the next column; a box without one (a quote and its Copy button) stays whole. */
+.ticket-row.is-flow .field:not(:has(ul)) { break-inside: avoid; }
 .when { margin-top: 8px; }
 
 .drive-verdict { font: 700 1.5rem/1.2 var(--typed); margin-bottom: 6px; }

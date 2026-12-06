@@ -267,8 +267,49 @@ function playVideo(button) {
   box.classList.add('is-playing');
 }
 
+// Two side-by-side boxes whose heights differ by more than this leave an empty space worth avoiding.
+const UNEVEN = 110;
+
+/**
+ * When one side of a two-column row is much longer than the other, the row's text flows on into the
+ * second column like a newspaper, so there's no empty box beside the short side. Heights are always
+ * measured in the plain two-column layout, so the choice doesn't flip back and forth.
+ */
+function balanceRows(ticket) {
+  for (const row of ticket.querySelectorAll('.ticket-row:not(.ticket-row-3):not(.drive-row)')) {
+    row.classList.remove('is-flow');
+    let flow = false;
+    // A box that's still empty (saved recordings load a moment later) isn't uneven, just not ready.
+    const ready = row.children.length === 2 && [...row.children].every((field) => field.childElementCount);
+    if (ready && getComputedStyle(row).gridTemplateColumns.split(' ').length === 2) {
+      row.style.alignItems = 'start';
+      const [left, right] = row.children;
+      const taller = left.offsetHeight > right.offsetHeight ? left : right;
+      const gap = Math.abs(left.offsetHeight - right.offsetHeight);
+      row.style.alignItems = '';
+      // Only a list can carry on into the next column, so it only helps when the longer side has one.
+      flow = gap > UNEVEN && Boolean(taller.querySelector('ul'));
+    }
+    row.classList.toggle('is-flow', flow);
+  }
+}
+
 /** Connects a ticket's buttons. Returns a function that disconnects them. */
 export function wireTicket(root, fault) {
+  const ticket = root.querySelector('.ticket');
+  let frame = 0;
+  const rebalance = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => balanceRows(ticket));
+  };
+  // Widths change when the window does, and heights when fonts arrive, a video opens or saved
+  // recordings load, so watch every box rather than guess.
+  const watcher = new ResizeObserver(rebalance);
+  if (ticket) {
+    balanceRows(ticket);
+    for (const field of ticket.querySelectorAll('.ticket-row .field')) watcher.observe(field);
+  }
+
   const onClick = async (event) => {
     const button = event.target.closest('[data-action]');
     if (!button) return;
@@ -295,7 +336,11 @@ export function wireTicket(root, fault) {
     }
   };
   root.addEventListener('click', onClick);
-  return () => root.removeEventListener('click', onClick);
+  return () => {
+    root.removeEventListener('click', onClick);
+    watcher.disconnect();
+    cancelAnimationFrame(frame);
+  };
 }
 
 export const focusTicket = (root) => $('#ticket-title', root)?.focus({ preventScroll: true });
