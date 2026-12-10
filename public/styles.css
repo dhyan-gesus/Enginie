@@ -1019,6 +1019,8 @@ input::placeholder { color: var(--ink); opacity: 0.6; font-weight: 400; }
 .ticket-notice { padding: 12px 20px; background: var(--chart); font-weight: 500; }
 .ticket-watch { padding: 12px 20px; }
 .ticket-block { padding: 14px 20px 18px; }
+/* On a fault page the mechanic switch is a row of the ticket, so it lines up with the blocks above it. */
+.ticket > .mechanic-switch { margin-top: 0; padding: 14px 20px 18px; }
 .typed-value { font: 700 1.25rem/1.25 var(--typed); }
 
 /* How-to video for simple fixes: a firm, ticket-style button that turns into the player when tapped. */
