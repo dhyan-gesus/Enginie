@@ -1,0 +1,3 @@
+# Cloudflare Pages: for a while the whole repository was served, so the app lived at /public/. Send those links to the real address.
+/public    /         301
+/public/*  /:splat   301
