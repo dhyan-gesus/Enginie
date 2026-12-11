@@ -1596,6 +1596,348 @@ const RECIPES = {
     shape(hum, (t) => Math.min(1, t / 0.3) * Math.max(0, Math.min(1, (3.4 - t) / 0.8)));
     return mix(out, hum, 0.12);
   },
+
+  // Added sounds. Each one follows the description of its fault.
+
+  // After switching off: drips of coolant sizzle on the hot exhaust.
+  'coolant-leak': (n, r) => {
+    const out = noiseBand(n, r, 'highpass', r.range(2500, 4000), 0.7, 0.05);
+    everyBeat(n, r, r.range(1.5, 3), 0.6, (at) => {
+      const length = Math.min(Math.floor(r.range(0.15, 0.4) * SAMPLE_RATE), n - at);
+      if (length < 64) return;
+      const sizzle = noiseBand(length, r, 'bandpass', r.range(3000, 6000), 0.8, 0.5);
+      for (let i = 0; i < length; i++) out[at + i] += sizzle[i] * Math.exp(-i / (0.12 * SAMPLE_RATE));
+    });
+    return out;
+  },
+
+  // A sticking valve upsets the idle: the engine lumps and stumbles, with puffs of soot.
+  'egr-valve': (n, r, engine, rpm) => {
+    const out = engineRun(n, r, engine, { rpm, level: 0.7, misfire: true });
+    const lump = noiseBand(n, r, 'lowpass', 2, 0.7, 0.25);
+    for (let i = 0; i < n; i++) out[i] *= Math.max(0.4, 1 + lump[i]);
+    const puff = { hz: r.range(500, 1100), decay: 0.012, amp: 0.4, noisy: 0.8 };
+    everyBeat(n, r, order(rpm, 0.25), 0.4, (at) => addClick(out, at, puff, r));
+    const rattle = new Float32Array(n);
+    clickTrain(rattle, r, r.range(18, 30), 0.5, { hz: r.range(1200, 2500), decay: 0.002, amp: 0.15, noisy: 0.6 });
+    return mix(out, rattle);
+  },
+
+  // Revving up with boost hissing away, then a flutter as the throttle closes.
+  'diverter-valve': (n, r, engine, rpm) => {
+    const lift = r.range(2, 2.4);
+    const out = engineRun(n, r, engine, { rpm: rpm * 2.4, level: 0.6 });
+    shape(out, (t) => (t < lift ? 0.5 + (0.5 * t) / lift : Math.max(0.35, 1 - (t - lift) * 0.8)));
+    const hiss = noiseBand(n, r, 'highpass', r.range(2500, 4000), 0.7, 0.12);
+    shape(hiss, (t) => (t < lift ? t / lift : 0));
+    const flutter = noiseBand(n, r, 'bandpass', r.range(250, 600), 0.6, 0.5);
+    const flutterHz = r.range(12, 20);
+    shape(flutter, (t) => (t < lift ? 0 : Math.exp(-(t - lift) / 0.35) * smoothGate(t, flutterHz, 0.5)));
+    return mix(mix(out, hiss), flutter);
+  },
+
+  // Accelerating: air rushes through the crack with a raspy roar and a thin whistle.
+  'intake-resonator': (n, r, engine, rpm) => {
+    const out = engineRun(n, r, engine, { rpm: rpm * 2.5, level: 0.3 });
+    const pull = (t) => Math.min(1, 0.25 + t / 1.5);
+    const roar = noiseBand(n, r, 'bandpass', r.range(180, 450), 0.5, 0.6);
+    const rasp = noiseBand(n, r, 'bandpass', r.range(1200, 2200), 0.7, 0.12);
+    const whistle = tone(n, r, { hz: r.range(2200, 3200), partials: [1, 0.15], sweep: 0.25 });
+    shape(roar, pull);
+    shape(rasp, pull);
+    shape(whistle, pull);
+    return mix(mix(mix(out, roar), rasp), whistle, 0.04);
+  },
+
+  // Under load, sharp uneven snaps as the spark jumps, over a stumbling engine.
+  'ignition-coil-arcing': (n, r, engine, rpm) => {
+    const speed = rpm * 1.6;
+    const out = engineRun(n, r, engine, { rpm: speed, level: 0.7, misfire: true });
+    everyBeat(n, r, order(speed, 0.5) * r.range(0.4, 0.7), 0.6, (at) => {
+      addClick(out, at, { hz: r.range(3000, 5000), decay: 0.0012, amp: r.range(0.5, 0.9), noisy: 0.85 }, r);
+    });
+    return out;
+  },
+
+  // A small solenoid ticking at its own pace, whatever the engine is doing.
+  'purge-valve': (n, r, engine, rpm) => clickTrain(
+    engineRun(n, r, engine, { rpm, level: 0.5 }),
+    r,
+    r.range(8, 14),
+    0.01,
+    { hz: r.range(1800, 3200), decay: 0.003, amp: 0.55, noisy: 0.35 },
+  ),
+
+  // Gas escaping past one injector: a chuff once per cycle of that cylinder.
+  'injector-seal': (n, r, engine, rpm) => {
+    const out = engineRun(n, r, engine, { rpm, level: 0.7 });
+    const chuff = noiseBand(n, r, 'bandpass', r.range(600, 1400), 0.7, 0.45);
+    const envelope = burstEnvelope(n, r, order(rpm, 0.5), 0.02, 0.03);
+    for (let i = 0; i < n; i++) chuff[i] *= envelope[i];
+    return mix(out, chuff);
+  },
+
+  // High-pressure gas: a steady jet hiss, engine off.
+  'cng-leak': (n, r) => {
+    const out = noiseBand(n, r, 'lowpass', 500, 0.7, 0.01);
+    const hiss = noiseBand(n, r, 'highpass', r.range(3000, 5000), 0.7, 0.25);
+    shape(hiss, (t) => 0.85 + 0.15 * Math.sin(TAU * 0.3 * t));
+    const jet = noiseBand(n, r, 'bandpass', r.range(5000, 7000), 2, 0.08);
+    return mix(mix(out, hiss), jet);
+  },
+
+  // The tensioner arm bounces with the engine pulses and chatters, in waves as the belt flaps.
+  'belt-tensioner': (n, r, engine, rpm) => {
+    const out = engineRun(n, r, engine, { rpm, level: 0.6 });
+    const rattle = new Float32Array(n);
+    everyBeat(n, r, order(rpm, engine.cylinders / 2), 0.25, (at) => {
+      addClick(rattle, at, { hz: r.range(900, 2200), decay: 0.004, amp: r.range(0.25, 0.55), noisy: 0.5 }, r);
+    });
+    const flapHz = r.range(0.6, 1.4);
+    shape(rattle, (t) => 0.45 + 0.55 * Math.abs(Math.sin(Math.PI * flapHz * t)));
+    return mix(out, rattle);
+  },
+
+  // A wobbling crankshaft pulley: a once-per-turn rattle and sway, with the belt chirping.
+  'harmonic-balancer': (n, r, engine, rpm) => {
+    const crankHz = order(rpm, 1);
+    const out = engineRun(n, r, engine, { rpm, level: 0.7 });
+    shape(out, (t) => 0.8 + 0.2 * Math.sin(TAU * crankHz * t));
+    clickTrain(out, r, crankHz, 0.08, { hz: r.range(300, 700), decay: 0.01, amp: 0.5, noisy: 0.4 });
+    const chirp = tone(n, r, { hz: r.range(1800, 2800), partials: [1, 0.4] });
+    shape(chirp, (t) => smoothGate(t, crankHz / 4, 0.25));
+    return mix(out, chirp, 0.08);
+  },
+
+  // The fan spins up and a blade flicks its cover once a turn.
+  'fan-blade-hitting': (n, r) => {
+    const air = noiseBand(n, r, 'bandpass', r.range(500, 1000), 0.5, 0.15);
+    const motor = tone(n, r, { hz: r.range(120, 200), partials: [1, 0.4] });
+    const ticks = new Float32Array(n);
+    clickTrain(ticks, r, r.range(25, 45), 0.03, { hz: r.range(1500, 3500), decay: 0.0025, amp: 0.5, noisy: 0.5 });
+    const spinUp = (t) => Math.min(1, 0.2 + t / 1.2);
+    shape(air, spinUp);
+    shape(motor, spinUp);
+    shape(ticks, spinUp);
+    return mix(mix(air, motor, 0.05), ticks);
+  },
+
+  // A rough bearing spinning at about three times engine speed: a gritty growl.
+  'alternator-bearing': (n, r, engine, rpm) => {
+    const spinHz = order(rpm, r.range(2.5, 3));
+    const growl = noiseBand(n, r, 'bandpass', r.range(1500, 3000), 1, 0.22);
+    const rough = noiseBand(n, r, 'lowpass', 40, 0.7, 0.4);
+    for (let i = 0; i < n; i++) {
+      growl[i] *= Math.max(0.2, 0.7 + rough[i]) * (0.8 + 0.2 * Math.sin((TAU * spinHz * i) / SAMPLE_RATE));
+    }
+    const rumble = noiseBand(n, r, 'bandpass', r.range(250, 450), 0.8, 0.12);
+    return mix(mix(engineRun(n, r, engine, { rpm, level: 0.7 }), growl), rumble);
+  },
+
+  // Bursts of fast relay chatter from a fuse box.
+  'relay-clicking': (n, r) => {
+    const out = noiseBand(n, r, 'lowpass', 1200, 0.7, 0.008);
+    const chatter = new Float32Array(n);
+    clickTrain(chatter, r, r.range(5, 9), 0.1, { hz: r.range(2500, 4500), decay: 0.002, amp: 0.8, noisy: 0.5 });
+    const burstHz = r.range(0.3, 0.45);
+    shape(chatter, (t) => (smoothGate(t, burstHz, 0.8) > 0 ? 1 : 0));
+    return mix(out, chatter);
+  },
+
+  // Fizzing: a soft hiss full of tiny bubble pops.
+  'battery-boiling': (n, r) => {
+    const out = noiseBand(n, r, 'highpass', r.range(3000, 4500), 0.7, 0.06);
+    const pops = new Float32Array(n);
+    clickTrain(pops, r, r.range(40, 90), 0.9, { hz: r.range(1500, 4000), decay: 0.0015, amp: 0.35, noisy: 0.3 });
+    return mix(out, pops);
+  },
+
+  // The starter whirrs up freely: no cranking beat, just a rising whine, then it winds down.
+  'starter-spins': (n, r) => {
+    const out = noiseBand(n, r, 'lowpass', 800, 0.7, 0.01);
+    const on = r.range(0.4, 0.6);
+    const off = r.range(2.6, 3.2);
+    const whine = tone(n, r, { hz: r.range(500, 800), partials: [1, 0.5, 0.3], sweep: 0.6 });
+    shape(whine, (t) => (t < on ? 0 : t < off ? Math.min(1, (t - on) / 0.15) : Math.exp(-(t - off) / 0.25)));
+    mix(out, whine, 0.3);
+    const grind = noiseBand(n, r, 'bandpass', r.range(1500, 3000), 0.8, 0.4);
+    shape(grind, (t) => (t >= on && t < on + 0.12 ? 1 : 0));
+    return mix(out, grind);
+  },
+
+  // Turning at low speed: a dry creak as the joint moves, and now and then a clunk.
+  'ball-joint': (n, r) => {
+    const out = roadNoise(n, r, 0.03);
+    const creak = new Float32Array(n);
+    clickTrain(creak, r, r.range(20, 40), 0.5, { hz: r.range(250, 600), decay: 0.005, amp: 0.5, noisy: 0.65 });
+    const moveHz = r.range(0.4, 0.7);
+    shape(creak, (t) => smoothGate(t, moveHz, 0.55));
+    mix(out, creak);
+    const clunk = { hz: r.range(100, 220), decay: 0.03, amp: 0.8, noisy: 0.2 };
+    everyBeat(n, r, r.range(0.4, 0.8), 0.4, (at) => addClick(out, at, clunk, r));
+    return out;
+  },
+
+  // One clunk as you brake, another as you pull away.
+  'control-arm-bushing': (n, r) => {
+    const out = roadNoise(n, r, 0.05);
+    shape(out, (t) => 0.4 + 0.3 * Math.sin((Math.PI * t) / 2));
+    const clunk = { hz: r.range(90, 200), decay: 0.035, amp: 1, noisy: 0.15 };
+    for (const at of [r.range(0.5, 0.9), r.range(2.3, 2.8)]) addClick(out, Math.floor(at * SAMPLE_RATE), clunk, r);
+    return out;
+  },
+
+  // Small bumps knock the shock against the body, sometimes twice.
+  'rear-shock-mount': (n, r) => {
+    const out = roadNoise(n, r, 0.06);
+    const knock = { hz: r.range(180, 450), decay: 0.01, amp: 0.8, noisy: 0.55 };
+    const echo = { ...knock, amp: 0.4 };
+    everyBeat(n, r, r.range(2, 4), 0.5, (at) => {
+      addClick(out, at, knock, r);
+      if (r.next() < 0.5) addClick(out, Math.min(n - 1, at + Math.floor(r.range(0.04, 0.08) * SAMPLE_RATE)), echo, r);
+    });
+    return out;
+  },
+
+  // The compressor hums, stops, and the leaking air spring hisses on.
+  'air-suspension': (n, r) => {
+    const hum = tone(n, r, { hz: r.range(90, 140), partials: [1, 0.6, 0.4, 0.2], wobbleHz: r.range(8, 14), wobble: 0.02 });
+    const stop = r.range(1.8, 2.2);
+    shape(hum, (t) => (t < stop ? Math.min(1, t / 0.2) : 0));
+    const hiss = noiseBand(n, r, 'highpass', r.range(2000, 3500), 0.7, 0.18);
+    shape(hiss, (t) => (t < stop ? 0.15 : 1));
+    return mix(mix(noiseBand(n, r, 'lowpass', 600, 0.7, 0.01), hum, 0.05), hiss);
+  },
+
+  // Turning the wheel: a scratchy rub inside it, with small clicks.
+  'clock-spring': (n, r) => {
+    const out = noiseBand(n, r, 'lowpass', 900, 0.7, 0.01);
+    const turnHz = r.range(0.4, 0.6);
+    const rub = noiseBand(n, r, 'bandpass', r.range(1500, 3000), 0.9, 0.04);
+    shape(rub, (t) => smoothGate(t, turnHz, 0.6));
+    mix(out, rub);
+    const tick = { hz: r.range(2500, 4000), decay: 0.0018, amp: 0.45, noisy: 0.4 };
+    everyBeat(n, r, r.range(4, 8), 0.4, (at) => {
+      if (smoothGate(at / SAMPLE_RATE, turnHz, 0.6) > 0.2) addClick(out, at, tick, r);
+    });
+    return out;
+  },
+
+  // A heavier road hum, then the soft tire squeals through a gentle turn.
+  'low-tire-pressure': (n, r) => {
+    const out = roadNoise(n, r, 0.12);
+    mix(out, noiseBand(n, r, 'bandpass', r.range(250, 450), 0.6, 0.08));
+    const squeal = tone(n, r, { hz: r.range(700, 1100), partials: [1, 0.5, 0.2], wobbleHz: r.range(4, 8), wobble: 0.02 });
+    const start = r.range(0.5, 0.8);
+    shape(squeal, (t) => (t < start ? 0 : Math.min(1, (t - start) / 0.3) * Math.max(0, Math.min(1, (3.8 - t) / 0.4))));
+    return mix(out, squeal, 0.2);
+  },
+
+  // On full lock, the tire brushes the liner once a turn of the wheel.
+  'tire-rubbing': (n, r) => {
+    const out = roadNoise(n, r, 0.06);
+    const wheelHz = r.range(2.5, 4.5);
+    const rub = noiseBand(n, r, 'bandpass', r.range(600, 1400), 0.6, 0.3);
+    shape(rub, (t) => (0.55 + 0.45 * Math.sin(TAU * wheelHz * t)) * Math.min(1, 0.3 + t));
+    return mix(out, rub);
+  },
+
+  // The revs flare up and keep climbing while the car barely gains speed.
+  'slipping-clutch': (n, r, engine, rpm) => {
+    const out = engineRun(n, r, engine, { rpm: rpm * 3, level: 0.7 });
+    shape(out, (t) => 0.5 + 0.5 * Math.min(1, t / 1.5));
+    const flare = tone(n, r, { hz: order(rpm * 2, engine.cylinders / 2), partials: [1, 0.5, 0.3], sweep: 0.8 });
+    shape(flare, (t) => Math.min(1, t / 0.8));
+    const roar = noiseBand(n, r, 'bandpass', r.range(150, 400), 0.5, 0.35);
+    shape(roar, (t) => 0.4 + 0.6 * Math.min(1, t / 1.5));
+    return mix(mix(out, roar), flare, 0.03);
+  },
+
+  // A clunk and click as the drive takes up, pulling away and again on a change of direction.
+  'loose-axle-nut': (n, r) => {
+    const out = roadNoise(n, r, 0.05);
+    shape(out, (t) => Math.min(1, 0.3 + t / 3));
+    const clunk = { hz: r.range(120, 260), decay: 0.025, amp: 1, noisy: 0.2 };
+    const click = { hz: r.range(1500, 2800), decay: 0.006, amp: 0.5, noisy: 0.3 };
+    for (const at of [r.range(0.3, 0.6), r.range(2.4, 2.8)]) {
+      const i = Math.floor(at * SAMPLE_RATE);
+      addClick(out, i, clunk, r);
+      addClick(out, i + Math.floor(0.03 * SAMPLE_RATE), click, r);
+    }
+    return out;
+  },
+
+  // A gear and chain whine from under the middle, rising with road speed.
+  'transfer-case': (n, r) => {
+    const out = roadNoise(n, r, 0.1);
+    const whine = tone(n, r, { hz: r.range(400, 700), partials: [1, 0.4, 0.2], sweep: 0.3, wobbleHz: 0.5, wobble: 0.005 });
+    const growl = noiseBand(n, r, 'bandpass', r.range(250, 500), 0.9, 0.08);
+    return mix(mix(out, whine, 0.1), growl);
+  },
+
+  // The fan blows, and water sloshes and gurgles behind the dashboard on each turn.
+  'blocked-ac-drain': (n, r) => {
+    const out = noiseBand(n, r, 'bandpass', r.range(700, 1300), 0.4, 0.06);
+    const slosh = noiseBand(n, r, 'bandpass', r.range(200, 450), 1.2, 0.35);
+    const turnHz = r.range(0.35, 0.6);
+    shape(slosh, (t) => smoothGate(t, turnHz, 0.4));
+    mix(out, slosh);
+    const bubble = { hz: r.range(400, 900), decay: 0.01, amp: 0.25, noisy: 0.1 };
+    everyBeat(n, r, r.range(5, 10), 0.7, (at) => {
+      if (smoothGate(at / SAMPLE_RATE, turnHz, 0.4) > 0.3) addClick(out, at, bubble, r);
+    });
+    return out;
+  },
+
+  // Rubbery squeaks as the body flexes over bumps.
+  'door-seal-squeak': (n, r) => {
+    const out = roadNoise(n, r, 0.07);
+    everyBeat(n, r, r.range(0.8, 1.5), 0.4, (at) => {
+      const length = Math.min(Math.floor(r.range(0.12, 0.25) * SAMPLE_RATE), n - at);
+      if (length < 64) return;
+      const squeak = tone(length, r, { hz: r.range(900, 1600), partials: [1, 0.5, 0.25], wobbleHz: r.range(20, 40), wobble: 0.05 });
+      for (let i = 0; i < length; i++) out[at + i] += 0.12 * squeak[i] * Math.sin((Math.PI * i) / length);
+    });
+    return out;
+  },
+
+  // The washer pump buzzes for a couple of seconds with nothing to pump.
+  'washer-pump': (n, r) => {
+    const out = noiseBand(n, r, 'lowpass', 800, 0.7, 0.01);
+    const on = r.range(0.5, 0.8);
+    const off = on + r.range(1.8, 2.4);
+    const pump = tone(n, r, { hz: r.range(250, 450), partials: [1, 0.6, 0.4, 0.25], wobbleHz: r.range(15, 30), wobble: 0.01 });
+    shape(pump, (t) => (t < on || t > off ? 0 : Math.min(1, (t - on) / 0.05, (off - t) / 0.05)));
+    const buzz = noiseBand(n, r, 'bandpass', r.range(1500, 2500), 1, 0.05);
+    shape(buzz, (t) => (t < on || t > off ? 0 : 1));
+    return mix(mix(out, pump, 0.15), buzz);
+  },
+
+  // The engine jumps to high revs and holds them while the road noise rises with speed.
+  'cvt-drone': (n, r, engine, rpm) => {
+    const out = engineRun(n, r, engine, { rpm: rpm * 3.5, level: 0.5 });
+    mix(out, noiseBand(n, r, 'bandpass', r.range(150, 400), 0.5, 0.35));
+    shape(out, (t) => Math.min(1, 0.4 + t / 0.5));
+    const road = roadNoise(n, r, 0.08);
+    shape(road, (t) => 0.2 + (0.8 * t) / 4);
+    return mix(out, road);
+  },
+
+  // An electric car speeding up and slowing down: a faint whine that follows the speed.
+  'ev-motor-whine': (n, r) => {
+    const out = roadNoise(n, r, 0.06);
+    const seconds = n / SAMPLE_RATE;
+    shape(out, (t) => 0.4 + 0.6 * Math.sin((Math.PI * t) / seconds));
+    const base = r.range(500, 800);
+    const whine = new Float32Array(n);
+    let phase = r.next() * TAU;
+    for (let i = 0; i < n; i++) {
+      const speed = Math.sin((Math.PI * i) / n);
+      phase += (TAU * base * (0.4 + 1.6 * speed)) / SAMPLE_RATE;
+      whine[i] = (Math.sin(phase) + 0.3 * Math.sin(phase * 2)) * (0.3 + 0.7 * speed);
+    }
+    return mix(out, whine, 0.08);
+  },
 };
 
 export const hasSound = (id) => id in RECIPES;
@@ -1616,6 +1958,10 @@ const ENGINE_INDEPENDENT = new Set([
   'brake-pedal-squeak', 'loose-caliper', 'loose-undertray', 'steering-column-creak', 'cvt-whine', 'prop-shaft-bearing',
   'seat-squeak', 'sunroof-rattle', 'water-in-door', 'bonnet-rattle', 'bumper-rattle', 'abs-working', 'tire-squeal-floors',
   'reverse-brake-squeak', 'parking-sensor-tick', 'park-pawl-clunk', 'ev-warning-hum',
+  'coolant-leak', 'cng-leak', 'fan-blade-hitting', 'relay-clicking', 'battery-boiling', 'starter-spins',
+  'ball-joint', 'control-arm-bushing', 'rear-shock-mount', 'air-suspension', 'clock-spring', 'low-tire-pressure',
+  'tire-rubbing', 'loose-axle-nut', 'transfer-case', 'blocked-ac-drain', 'door-seal-squeak', 'washer-pump',
+  'ev-motor-whine',
 ]);
 export const dependsOnEngine = (id) => !ENGINE_INDEPENDENT.has(id);
 
