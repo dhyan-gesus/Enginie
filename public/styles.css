@@ -1129,6 +1129,12 @@ input::placeholder { color: var(--ink); opacity: 0.6; font-weight: 400; }
 .filter-count { font: 700 1rem/44px var(--typed); white-space: nowrap; }
 
 .fault-list { margin-top: 16px; border: var(--rule); background: var(--stock); }
+/* The database is split into parts of the vehicle: suspension, intake, steering and so on. */
+.fault-groups { margin-top: 8px; }
+.fault-group { margin-top: 28px; }
+.group-head { display: flex; align-items: baseline; gap: 10px; margin: 0; font: 800 1.75rem/1 var(--display); }
+.group-head span { font: 700 1rem/1 var(--mono, 'Courier Prime', monospace); opacity: .75; }
+.fault-group .fault-list { margin-top: 10px; }
 .fault-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; padding: 10px 14px; }
 /* Rows out of sight aren't laid out, painted or drawn until they scroll near, so long lists open fast.
    Until then the page counts each one at the size below, so it must be close to the real height:

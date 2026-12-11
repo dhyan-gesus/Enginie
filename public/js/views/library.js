@@ -1,7 +1,8 @@
 // The fault database: search every fault, hear it, and read about it.
 
 import { moneyRange, shopCost } from '../cost.js';
-import { AREAS, faultById, FAULTS } from '../data/faults.js';
+import { faultById, FAULTS } from '../data/faults.js';
+import { GROUPS, groupOf } from '../data/groups.js';
 import { CONTEXTS } from '../data/symptoms.js';
 import { SAMPLE_RATE } from '../features.js';
 import { watchReveals } from '../motion.js';
@@ -27,7 +28,7 @@ export function renderLibrary(main) {
         <span>Part of the vehicle</span>
         <select id="area">
           <option value="">All parts</option>
-          ${AREAS.map((area) => `<option value="${escapeHtml(area)}">${escapeHtml(area)}</option>`).join('')}
+          ${GROUPS.map((group) => `<option value="${escapeHtml(group.name)}">${escapeHtml(group.name)}</option>`).join('')}
         </select>
       </label>
       <p class="filter-count" id="count" role="status"></p>
@@ -35,7 +36,7 @@ export function renderLibrary(main) {
     <p class="mechanic-switch mechanic-switch-list">
       <button class="link-button" type="button" data-action="toggle-mechanic" aria-pressed="${state.mechanicMode}">${state.mechanicMode ? 'Hide fault codes' : 'Show fault codes for mechanics'}</button>
     </p>
-    <ul class="fault-list" id="list"></ul>
+    <div class="fault-groups" id="list"></div>
     <p class="empty" id="empty" hidden></p>
   `;
 
@@ -70,9 +71,9 @@ export function renderLibrary(main) {
     stopAllPlayback();
     const query = search.value.trim().toLowerCase();
     const matches = FAULTS.filter((fault) => {
-      if (area.value && fault.area !== area.value) return false;
+      if (area.value && groupOf(fault) !== area.value) return false;
       const contexts = fault.contexts.map((id) => CONTEXTS[id]).join(' ');
-      return `${fault.name} ${fault.area} ${fault.sound} ${fault.plain} ${contexts}`.toLowerCase().includes(query);
+      return `${fault.name} ${fault.area} ${groupOf(fault)} ${fault.sound} ${fault.plain} ${contexts}`.toLowerCase().includes(query);
     });
     count.textContent = `${matches.length} of ${FAULTS.length} faults`;
     empty.hidden = matches.length > 0;
@@ -80,7 +81,16 @@ export function renderLibrary(main) {
     empty.textContent = query
       ? `No faults mention “${search.value.trim()}”. Try a word like squeal, knock or rattle.`
       : 'No faults in this part of the vehicle.';
-    list.innerHTML = matches.map(row).join('');
+    // one section per part of the vehicle (suspension, intake, steering and so on), in the order of GROUPS
+    list.innerHTML = GROUPS.map((group) => {
+      const rows = matches.filter((fault) => groupOf(fault) === group.name);
+      if (!rows.length) return '';
+      return `
+        <section class="fault-group" aria-label="${escapeHtml(group.name)}">
+          <h2 class="group-head">${escapeHtml(group.name)} <span>${rows.length}</span></h2>
+          <ul class="fault-list">${rows.map(row).join('')}</ul>
+        </section>`;
+    }).join('');
     if (state.db) {
       $$('canvas[data-id]', list).forEach((canvas) => {
         const image = state.db.faultImages.get(canvas.dataset.id);
@@ -141,7 +151,7 @@ export function renderFault(main, id) {
 
   main.innerHTML = `
     <p class="crumb"><a href="#/faults">All faults</a></p>
-    ${ticketHtml(fault, { label: fault.area, extra })}
+    ${ticketHtml(fault, { label: groupOf(fault), extra })}
     <p class="page-note">This is general guidance, not a diagnosis of your vehicle. <a href="#/">Check your own noise</a>.</p>
   `;
 

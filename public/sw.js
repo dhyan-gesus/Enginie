@@ -2,7 +2,7 @@
 // first so that updates arrive straight away, and falls back to the saved copy when offline.
 
 // Bump the version whenever this list changes. Every file in it must exist, or nothing is saved.
-const CACHE = 'enginie-v19';
+const CACHE = 'enginie-v20';
 const FILES = [
   './',
   'index.html',
@@ -28,6 +28,7 @@ const FILES = [
   'js/synth.js',
   'js/data/engines.js',
   'js/data/faults.js',
+  'js/data/groups.js',
   'js/data/videos.js',
   'js/data/symptoms.js',
   'js/views/about.js',
